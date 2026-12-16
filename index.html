@@ -7,7 +7,14 @@
 <meta name="description" content="Пасьянс Косынка — классическая игра в одном файле. Перетаскивайте карты мышью или пальцем, отменяйте ходы и играйте офлайн прямо в браузере.">
 <title>Пасьянс Косынка — играть онлайн</title>
 <link rel="canonical" href="https://ryancoleman3.github.io/solitaire/">
-<link rel="manifest" href="manifest.webmanifest">
+<script>
+if (window.location.protocol !== 'file:') {
+  var manifestLink = document.createElement('link');
+  manifestLink.rel = 'manifest';
+  manifestLink.href = 'manifest.webmanifest';
+  document.head.appendChild(manifestLink);
+}
+</script>
 <link rel="apple-touch-icon" href="icon-512.png">
 <meta property="og:type" content="website">
 <meta property="og:title" content="Пасьянс Косынка — играть онлайн">
@@ -2071,6 +2078,7 @@ let lastTouchFoundationAt = 0;
 let resetConfirmPending = false;
 let resetConfirmTimer = null;
 let cascadeRaf = 0;
+let windowHasFocus = true;     // фокус окна для паузы игрового процесса
 
 /* ============================================================
    Звук: мягкие синтезированные эффекты через Web Audio API
@@ -2078,32 +2086,53 @@ let cascadeRaf = 0;
    ============================================================ */
 const SOUND_STORAGE_KEY = 'solitaire-web-sound';
 let soundEnabled = true;
+let platformAudioMuted = false; // временное приглушение звука на паузе платформы
 let audioCtx = null;
 let audioMaster = null;
 let noiseBuffer = null;
 
 function loadSoundPreference() {
   try {
-    const saved = window.localStorage.getItem(SOUND_STORAGE_KEY);
+    const saved = YandexAdapter.readLocal(SOUND_STORAGE_KEY);
     if (saved === '0') soundEnabled = false;
     else if (saved === '1') soundEnabled = true;
   } catch (err) { /* localStorage может быть недоступен — просто используем звук по умолчанию */ }
 }
 
 function saveSoundPreference() {
-  try { window.localStorage.setItem(SOUND_STORAGE_KEY, soundEnabled ? '1' : '0'); } catch (err) { /* без сохранения */ }
+  try { YandexAdapter.writeLocal(SOUND_STORAGE_KEY, soundEnabled ? '1' : '0'); } catch (err) { /* без сохранения */ }
 }
 
 function updateSoundButton() {
   if (!soundBtnEl) return;
-  soundBtnEl.classList.toggle('is-muted', !soundEnabled);
-  soundBtnEl.setAttribute('aria-pressed', soundEnabled ? 'true' : 'false');
-  soundBtnEl.title = soundEnabled ? 'Звук включён — нажмите, чтобы выключить' : 'Звук выключен — нажмите, чтобы включить';
+  const audible = soundEnabled && !platformAudioMuted;
+  soundBtnEl.classList.toggle('is-muted', !audible);
+  soundBtnEl.setAttribute('aria-pressed', audible ? 'true' : 'false');
+  soundBtnEl.title = audible ? 'Звук включён — нажмите, чтобы выключить' : 'Звук выключен — нажмите, чтобы включить';
+}
+
+function suspendAudioContext() {
+  if (audioCtx && audioCtx.state === 'running') {
+    try {
+      const suspended = audioCtx.suspend();
+      if (suspended && typeof suspended.catch === 'function') suspended.catch(function () {});
+    } catch (err) { /* не критично */ }
+  }
+}
+
+function resumeAudioContextIfNeeded() {
+  if (!soundEnabled || platformAudioMuted) return;
+  if (audioCtx && (audioCtx.state === 'suspended' || audioCtx.state === 'interrupted')) {
+    try {
+      const resumed = audioCtx.resume();
+      if (resumed && typeof resumed.catch === 'function') resumed.catch(function () {});
+    } catch (err) { /* контекст может быть заблокирован политикой браузера */ }
+  }
 }
 
 /* Контекст создаётся лениво — только при первом звуке после действия пользователя. */
 function getAudioContext() {
-  if (!soundEnabled) return null;
+  if (!soundEnabled || platformAudioMuted) return null;
   const AudioCtor = window.AudioContext || window.webkitAudioContext;
   if (!AudioCtor) return null;
 
@@ -2189,7 +2218,7 @@ function soundBell(ctx, when, freq, dur, peak) {
 }
 
 function playSound(name, delay) {
-  if (!soundEnabled) return;
+  if (!soundEnabled || platformAudioMuted) return;
   const ctx = getAudioContext();
   if (!ctx || !audioMaster) return;
   const t = ctx.currentTime + 0.012 + (delay || 0);
@@ -2266,7 +2295,7 @@ function playSound(name, delay) {
 }
 
 function playAutoStepSound(step) {
-  if (!soundEnabled) return;
+  if (!soundEnabled || platformAudioMuted) return;
   const ctx = getAudioContext();
   if (!ctx || !audioMaster) return;
   const t = ctx.currentTime + 0.01;
@@ -2284,12 +2313,7 @@ function toggleSound() {
     announce('Звук включён.');
   } else {
     announce('Звук выключен.');
-    if (audioCtx && audioCtx.state === 'running') {
-      try {
-        const suspended = audioCtx.suspend();
-        if (suspended && typeof suspended.catch === 'function') suspended.catch(function () {});
-      } catch (err) { /* не критично */ }
-    }
+    suspendAudioContext();
   }
 }
 
@@ -2331,22 +2355,27 @@ function defaultStats() {
   };
 }
 
+function normalizeStatsObject(parsed) {
+  if (!parsed || typeof parsed !== 'object') return null;
+  return {
+    gamesPlayed: Math.max(0, Number(parsed.gamesPlayed) || 0),
+    gamesWon: Math.max(0, Number(parsed.gamesWon) || 0),
+    currentStreak: Math.max(0, Number(parsed.currentStreak) || 0),
+    bestStreak: Math.max(0, Number(parsed.bestStreak) || 0),
+    bestScore: Math.max(0, Number(parsed.bestScore) || 0),
+    bestTime: typeof parsed.bestTime === 'number' && parsed.bestTime >= 0 ? parsed.bestTime : null,
+    bestMoves: typeof parsed.bestMoves === 'number' && parsed.bestMoves > 0 ? parsed.bestMoves : null,
+    history: Array.isArray(parsed.history) ? parsed.history.slice(0, 5) : []
+  };
+}
+
 function loadStats() {
   try {
-    const raw = window.localStorage.getItem(STATS_STORAGE_KEY);
+    const raw = YandexAdapter.readLocal(STATS_STORAGE_KEY);
     if (!raw) return;
     const parsed = JSON.parse(raw);
-    if (!parsed || typeof parsed !== 'object') return;
-    stats = {
-      gamesPlayed: Math.max(0, Number(parsed.gamesPlayed) || 0),
-      gamesWon: Math.max(0, Number(parsed.gamesWon) || 0),
-      currentStreak: Math.max(0, Number(parsed.currentStreak) || 0),
-      bestStreak: Math.max(0, Number(parsed.bestStreak) || 0),
-      bestScore: Math.max(0, Number(parsed.bestScore) || 0),
-      bestTime: typeof parsed.bestTime === 'number' && parsed.bestTime >= 0 ? parsed.bestTime : null,
-      bestMoves: typeof parsed.bestMoves === 'number' && parsed.bestMoves > 0 ? parsed.bestMoves : null,
-      history: Array.isArray(parsed.history) ? parsed.history.slice(0, 5) : []
-    };
+    const normalized = normalizeStatsObject(parsed);
+    if (normalized) stats = normalized;
   } catch (err) {
     stats = defaultStats();
   }
@@ -2354,8 +2383,410 @@ function loadStats() {
 
 function saveStats() {
   try {
-    window.localStorage.setItem(STATS_STORAGE_KEY, JSON.stringify(stats));
+    YandexAdapter.writeLocal(STATS_STORAGE_KEY, JSON.stringify(stats));
   } catch (err) { /* без сохранения */ }
+}
+
+function mergeMinNullable(a, b) {
+  const an = typeof a === 'number' ? a : null;
+  const bn = typeof b === 'number' ? b : null;
+  if (an === null) return bn;
+  if (bn === null) return an;
+  return Math.min(an, bn);
+}
+
+function mergeStats(localStats, cloudStats) {
+  const out = defaultStats();
+  out.gamesPlayed = Math.max(localStats.gamesPlayed || 0, cloudStats.gamesPlayed || 0);
+  out.gamesWon = Math.min(out.gamesPlayed, Math.max(localStats.gamesWon || 0, cloudStats.gamesWon || 0));
+  out.currentStreak = Math.max(localStats.currentStreak || 0, cloudStats.currentStreak || 0);
+  out.bestStreak = Math.max(localStats.bestStreak || 0, cloudStats.bestStreak || 0);
+  out.bestScore = Math.max(localStats.bestScore || 0, cloudStats.bestScore || 0);
+  out.bestTime = mergeMinNullable(localStats.bestTime, cloudStats.bestTime);
+  out.bestMoves = mergeMinNullable(localStats.bestMoves, cloudStats.bestMoves);
+
+  const seen = Object.create(null);
+  const items = [];
+  function appendHistory(list) {
+    if (!Array.isArray(list)) return;
+    for (const item of list) {
+      if (!item || typeof item !== 'object') continue;
+      const key = [item.score, item.time, item.moves, item.date || ''].join('|');
+      if (seen[key]) continue;
+      seen[key] = true;
+      items.push(item);
+    }
+  }
+  appendHistory(localStats.history);
+  appendHistory(cloudStats.history);
+  items.sort(function (a, b) {
+    return (Number(b.score) || 0) - (Number(a.score) || 0) ||
+      (Number(a.time) || 0) - (Number(b.time) || 0) ||
+      (Number(a.moves) || 0) - (Number(b.moves) || 0);
+  });
+  out.history = items.slice(0, 5);
+  return out;
+}
+
+function applyCloudProgress(cloud) {
+  if (!cloud) return;
+  if (cloud.stats && typeof cloud.stats === 'object') {
+    const cloudStats = normalizeStatsObject(cloud.stats);
+    if (cloudStats) {
+      const merged = mergeStats(stats, cloudStats);
+      if (JSON.stringify(merged) !== JSON.stringify(stats)) {
+        stats = merged;
+        saveStats();
+      }
+    }
+  }
+  if (typeof cloud.sound === 'boolean' && cloud.sound !== soundEnabled) {
+    soundEnabled = cloud.sound;
+    saveSoundPreference();
+    updateSoundButton();
+  }
+}
+
+/* ============================================================
+   Яндекс Игры: адаптер SDK v2 с полной деградацией вне Яндекса.
+   Монетизация не предусмотрена.
+   ============================================================ */
+const YandexAdapter = (function () {
+  const YANDEX_HOST_RE = /(^|\.)yandex\.(ru|com|net|by|kz|ua|uz|com\.tr|com\.am|co\.il|lt|lv|ee|md|tj|tm|az|kg)$/i;
+  const SDK_URL = 'https://yandex.ru/games/sdk/v2';
+  const CLOUD_SAVE_DELAY = 1500;
+  const CLOUD_VERSION = 1;
+
+  let options = {};
+  let initStarted = false;
+  let ysdk = null;
+  let player = null;
+  let cloudLoaded = false;
+  let playerLoadStarted = false;
+  let dirty = false;
+  let saveTimer = null;
+  let saving = false;
+  let pendingFlush = false;
+  let readyRequested = false;
+  let readySent = false;
+  let gamePaused = true;
+  let platformPaused = false;
+  let gameplayRunning = false;
+
+  function isYandexHost(hostname) {
+    return YANDEX_HOST_RE.test(String(hostname || ''));
+  }
+
+  function isYandexEnvironment() {
+    if (window.location.protocol === 'file:') return false;
+    let inIframe = false;
+    try { inIframe = window.self !== window.top; } catch (err) { inIframe = true; }
+    if (!inIframe) return false;
+
+    try {
+      const ancestors = window.location.ancestorOrigins;
+      if (ancestors && ancestors.length) {
+        for (let i = 0; i < ancestors.length; i++) {
+          try {
+            if (isYandexHost(new URL(ancestors[i]).hostname)) return true;
+          } catch (err) { /* некорректный origin пропускаем */ }
+        }
+      }
+    } catch (err) { /* ancestorOrigins может быть недоступен */ }
+
+    try {
+      if (document.referrer) {
+        const refHost = new URL(document.referrer).hostname;
+        if (isYandexHost(refHost)) return true;
+      }
+    } catch (err) { /* некорректный referrer пропускаем */ }
+    return false;
+  }
+
+  function loadSdkScript() {
+    return new Promise(function (resolve) {
+      try {
+        const script = document.createElement('script');
+        script.src = SDK_URL;
+        script.async = true;
+        script.onload = function () {
+          resolve(!!(window.YaGames && typeof window.YaGames.init === 'function'));
+        };
+        script.onerror = function () { resolve(false); };
+        (document.head || document.documentElement).appendChild(script);
+      } catch (err) {
+        resolve(false);
+      }
+    });
+  }
+
+  function startSdk() {
+    if (window.YaGames && typeof window.YaGames.init === 'function') {
+      let initResult;
+      try { initResult = window.YaGames.init(); } catch (err) { return; }
+      Promise.resolve(initResult).then(onSdkReady).catch(function () {});
+      return;
+    }
+    loadSdkScript().then(function (ok) {
+      if (!ok || !window.YaGames || typeof window.YaGames.init !== 'function') return;
+      let initResult;
+      try { initResult = window.YaGames.init(); } catch (err) { return; }
+      Promise.resolve(initResult).then(onSdkReady).catch(function () {});
+    }, function () {});
+  }
+
+  function onSdkReady(sdk) {
+    if (!sdk || typeof sdk !== 'object' || ysdk) return;
+    ysdk = sdk;
+    try {
+      if (typeof ysdk.on === 'function') {
+        ysdk.on('game_api_pause', handlePlatformPause);
+        ysdk.on('game_api_resume', handlePlatformResume);
+      }
+    } catch (err) { /* без подписок игра продолжает работать */ }
+    trySendReady();
+    applyGameplay();
+    loadPlayerData();
+  }
+
+  function handlePlatformPause() {
+    if (platformPaused) return;
+    platformPaused = true;
+    try {
+      if (typeof options.onPlatformPause === 'function') options.onPlatformPause();
+    } catch (err) {}
+    applyGameplay();
+  }
+
+  function handlePlatformResume() {
+    if (!platformPaused) return;
+    platformPaused = false;
+    try {
+      if (typeof options.onPlatformResume === 'function') options.onPlatformResume();
+    } catch (err) {}
+    applyGameplay();
+  }
+
+  function gameReady() {
+    if (readyRequested) return;
+    readyRequested = true;
+    trySendReady();
+  }
+
+  function trySendReady() {
+    if (!readyRequested || readySent || !ysdk) return;
+    readySent = true;
+    try {
+      const loadingApi = ysdk.features && ysdk.features.LoadingAPI;
+      if (loadingApi && typeof loadingApi.ready === 'function') loadingApi.ready();
+    } catch (err) { /* ошибка SDK не должна ломать игру */ }
+    applyGameplay();
+  }
+
+  function applyGameplay() {
+    if (!ysdk || !readySent) return;
+    let api = null;
+    try { api = ysdk.features && ysdk.features.GameplayAPI; } catch (err) { api = null; }
+    if (!api) return;
+    const shouldRun = !gamePaused && !platformPaused;
+    if (shouldRun) {
+      if (gameplayRunning) return;
+      gameplayRunning = true;
+      try { if (typeof api.start === 'function') api.start(); } catch (err) {}
+    } else {
+      if (!gameplayRunning) return;
+      gameplayRunning = false;
+      try { if (typeof api.stop === 'function') api.stop(); } catch (err) {}
+    }
+  }
+
+  function gameplayStart() {
+    if (!gamePaused) return;
+    gamePaused = false;
+    applyGameplay();
+  }
+
+  function gameplayStop() {
+    if (gamePaused) return;
+    gamePaused = true;
+    applyGameplay();
+  }
+
+  function extractCloudData(raw) {
+    if (!raw || typeof raw !== 'object') return null;
+    let data = raw;
+    const hasOwn = Object.prototype.hasOwnProperty;
+    if (data.data && typeof data.data === 'object' && !hasOwn.call(data, 'stats') && !hasOwn.call(data, 'sound') && !hasOwn.call(data, 'v')) {
+      data = data.data;
+    }
+    const out = {};
+    if (data.stats && typeof data.stats === 'object') {
+      out.stats = data.stats;
+    } else if (data[STATS_STORAGE_KEY] && typeof data[STATS_STORAGE_KEY] === 'object') {
+      out.stats = data[STATS_STORAGE_KEY];
+    } else if (typeof data[STATS_STORAGE_KEY] === 'string') {
+      try {
+        const parsed = JSON.parse(data[STATS_STORAGE_KEY]);
+        if (parsed && typeof parsed === 'object') out.stats = parsed;
+      } catch (err) {}
+    }
+    if (typeof data.sound === 'boolean') out.sound = data.sound;
+    else if (data.sound === '1' || data.sound === '0') out.sound = data.sound === '1';
+    else if (data[SOUND_STORAGE_KEY] === '1' || data[SOUND_STORAGE_KEY] === '0') out.sound = data[SOUND_STORAGE_KEY] === '1';
+    if (out.stats || out.sound !== undefined) return out;
+    return null;
+  }
+
+  function hasLocalProgress() {
+    try {
+      return window.localStorage.getItem(STATS_STORAGE_KEY) !== null ||
+        window.localStorage.getItem(SOUND_STORAGE_KEY) !== null;
+    } catch (err) {
+      return false;
+    }
+  }
+
+  function buildCloudPayload() {
+    const payload = { v: CLOUD_VERSION };
+    try {
+      const rawStats = window.localStorage.getItem(STATS_STORAGE_KEY);
+      if (rawStats) {
+        const parsed = JSON.parse(rawStats);
+        if (parsed && typeof parsed === 'object') payload.stats = parsed;
+      }
+    } catch (err) {}
+    try {
+      const rawSound = window.localStorage.getItem(SOUND_STORAGE_KEY);
+      if (rawSound === '1' || rawSound === '0') payload.sound = rawSound === '1';
+    } catch (err) {}
+    return payload;
+  }
+
+  function loadPlayerData() {
+    if (playerLoadStarted) return;
+    playerLoadStarted = true;
+    if (!ysdk || typeof ysdk.getPlayer !== 'function') {
+      cloudLoaded = true;
+      return;
+    }
+    let playerPromise;
+    try { playerPromise = ysdk.getPlayer({ scopes: false }); } catch (err) {
+      cloudLoaded = true;
+      return;
+    }
+    Promise.resolve(playerPromise).then(function (p) {
+      if (!p || typeof p.getData !== 'function' || typeof p.setData !== 'function') {
+        cloudLoaded = true;
+        return;
+      }
+      player = p;
+      let dataPromise;
+      try { dataPromise = p.getData(); } catch (err) {
+        player = null;
+        cloudLoaded = true;
+        return;
+      }
+      Promise.resolve(dataPromise).then(function (raw) {
+        cloudLoaded = true;
+        const cloudData = extractCloudData(raw);
+        if (cloudData) {
+          try {
+            if (typeof options.onCloudProgress === 'function') options.onCloudProgress(cloudData);
+          } catch (err) {}
+          if (dirty) scheduleSave();
+        } else if (hasLocalProgress()) {
+          dirty = true;
+          scheduleSave();
+        }
+      }).catch(function () {
+        player = null;
+        cloudLoaded = true;
+      });
+    }).catch(function () {
+      player = null;
+      cloudLoaded = true;
+    });
+  }
+
+  function scheduleSave() {
+    if (!player || !cloudLoaded) return;
+    if (saveTimer) clearTimeout(saveTimer);
+    saveTimer = setTimeout(function () {
+      saveTimer = null;
+      flushProgress();
+    }, CLOUD_SAVE_DELAY);
+  }
+
+  function flushProgress() {
+    if (saveTimer) { clearTimeout(saveTimer); saveTimer = null; }
+    if (!player || !dirty) return;
+    if (saving) { pendingFlush = true; return; }
+    saving = true;
+    dirty = false;
+    let request;
+    try {
+      request = player.setData(buildCloudPayload(), true);
+    } catch (err) {
+      saving = false;
+      if (pendingFlush) { pendingFlush = false; if (dirty) scheduleSave(); }
+      return;
+    }
+    Promise.resolve(request).then(function () {
+      saving = false;
+      if (pendingFlush) { pendingFlush = false; if (dirty) scheduleSave(); }
+    }, function () {
+      saving = false;
+      if (pendingFlush) { pendingFlush = false; if (dirty) scheduleSave(); }
+    });
+  }
+
+  function readLocal(key) {
+    try { return window.localStorage.getItem(key); } catch (err) { return null; }
+  }
+
+  function writeLocal(key, value) {
+    try { window.localStorage.setItem(key, value); } catch (err) { return; }
+    if (key === STATS_STORAGE_KEY || key === SOUND_STORAGE_KEY) {
+      dirty = true;
+      if (cloudLoaded) scheduleSave();
+    }
+  }
+
+  function init(userOptions) {
+    if (initStarted) return;
+    initStarted = true;
+    options = userOptions || {};
+    const inYandex = isYandexEnvironment();
+    const hasInjectedSdk = !!(window.YaGames && typeof window.YaGames.init === 'function');
+    if (!inYandex && !hasInjectedSdk) {
+      cloudLoaded = true;
+      return;
+    }
+    startSdk();
+  }
+
+  return {
+    init: init,
+    readLocal: readLocal,
+    writeLocal: writeLocal,
+    gameReady: gameReady,
+    gameplayStart: gameplayStart,
+    gameplayStop: gameplayStop,
+    flushProgress: flushProgress
+  };
+})();
+
+function handlePlatformPause() {
+  platformAudioMuted = true;
+  updateSoundButton();
+  suspendAudioContext();
+}
+
+function handlePlatformResume() {
+  if (!platformAudioMuted) return;
+  platformAudioMuted = false;
+  updateSoundButton();
+  if (soundEnabled) resumeAudioContextIfNeeded();
 }
 
 function getRankInfo(wins) {
@@ -2377,6 +2808,7 @@ function finalizeUnfinishedGameIfNeeded() {
     stats.currentStreak = 0;
     gameOutcomeRecorded = true;
     saveStats();
+    YandexAdapter.flushProgress();
   }
 }
 
@@ -2434,6 +2866,16 @@ function flashFoundationSlot(fIndex) {
 
 function isAnyModalOpen() {
   return !winOverlayEl.hidden || !helpOverlayEl.hidden || !rulesOverlayEl.hidden || !statsOverlayEl.hidden;
+}
+
+function isGameplayPausedNow() {
+  return isAnyModalOpen() || document.hidden || !windowHasFocus;
+}
+
+function refreshGameplayState() {
+  if (!state) return;
+  if (isGameplayPausedNow()) YandexAdapter.gameplayStop();
+  else YandexAdapter.gameplayStart();
 }
 
 function onClockTick() {
@@ -3345,6 +3787,7 @@ function startInteractiveTutorial() {
 
   renderTutorialCoach();
   playSound('deal');
+  refreshGameplayState();
 }
 
 function setGuideSlide(idx) {
@@ -3368,6 +3811,7 @@ function openRulesModal() {
 
   lastFocusedBeforeModal = document.activeElement instanceof HTMLElement ? document.activeElement : rulesBtnEl;
   rulesOverlayEl.hidden = false;
+  refreshGameplayState();
   requestAnimationFrame(function () {
     rulesDoneBtnEl.focus({ preventScroll: true });
   });
@@ -3381,6 +3825,7 @@ function closeRulesModal(restoreFocus) {
     target.focus({ preventScroll: true });
   }
   resetIdleHintTimer();
+  if (restoreFocus) refreshGameplayState();
 }
 
 function openHelpModal() {
@@ -3395,6 +3840,7 @@ function openHelpModal() {
   lastFocusedBeforeModal = document.activeElement instanceof HTMLElement ? document.activeElement : helpBtnEl;
   setGuideSlide(0);
   helpOverlayEl.hidden = false;
+  refreshGameplayState();
   requestAnimationFrame(function () {
     startPracticeBtnEl.focus({ preventScroll: true });
   });
@@ -3408,6 +3854,7 @@ function closeHelpModal(restoreFocus) {
     target.focus({ preventScroll: true });
   }
   resetIdleHintTimer();
+  if (restoreFocus) refreshGameplayState();
 }
 
 /* ============================================================
@@ -3491,6 +3938,7 @@ function openStatsModal() {
   lastFocusedBeforeModal = document.activeElement instanceof HTMLElement ? document.activeElement : statsBtnEl;
   renderStatsModal();
   statsOverlayEl.hidden = false;
+  refreshGameplayState();
   requestAnimationFrame(function () {
     statsDoneBtnEl.focus({ preventScroll: true });
   });
@@ -3505,6 +3953,7 @@ function closeStatsModal(restoreFocus) {
     target.focus({ preventScroll: true });
   }
   resetIdleHintTimer();
+  if (restoreFocus) refreshGameplayState();
 }
 
 /* ============================================================
@@ -3762,6 +4211,7 @@ function newGame() {
 
   resetIdleHintTimer();
   announce('Новая игра. Очки: 0, ходов: 0.');
+  refreshGameplayState();
 }
 
 function undoMove() {
@@ -3781,6 +4231,7 @@ function undoMove() {
   playSound('undo');
   resetIdleHintTimer();
   announce('Ход отменён. Очки: ' + state.score + ', ходов: ' + state.moves + '.');
+  refreshGameplayState();
 }
 
 function isWon() {
@@ -3829,6 +4280,7 @@ function showWinOverlay() {
     stats.history = stats.history.slice(0, 5);
     gameOutcomeRecorded = true;
     saveStats();
+    YandexAdapter.flushProgress();
     scoreEl.textContent = formatScore(state.score);
     boardEl.dataset.score = String(state.score);
   }
@@ -3844,6 +4296,7 @@ function showWinOverlay() {
 
   lastFocusedBeforeModal = document.activeElement instanceof HTMLElement ? document.activeElement : newBtnEl;
   winOverlayEl.hidden = false;
+  refreshGameplayState();
   startWinCascade();
   playSound('win');
   announce('Победа! Итоговый счёт: ' + state.score + ', ходов: ' + state.moves + '.');
@@ -3862,6 +4315,7 @@ function hideWinOverlay(restoreFocus) {
     target.focus({ preventScroll: true });
   }
   lastFocusedBeforeModal = null;
+  if (restoreFocus) refreshGameplayState();
 }
 
 /* ============================================================
@@ -4436,6 +4890,11 @@ function buildConfetti() {
    Запуск
    ============================================================ */
 function init() {
+  YandexAdapter.init({
+    onCloudProgress: applyCloudProgress,
+    onPlatformPause: handlePlatformPause,
+    onPlatformResume: handlePlatformResume
+  });
   buildConfetti();
   loadSoundPreference();
   updateSoundButton();
@@ -4506,9 +4965,24 @@ function init() {
   document.addEventListener('visibilitychange', function () {
     if (document.hidden) {
       if (idleHintTimer) { clearTimeout(idleHintTimer); idleHintTimer = null; }
+      refreshGameplayState();
+      YandexAdapter.flushProgress();
     } else {
       resetIdleHintTimer();
+      refreshGameplayState();
     }
+  });
+
+  window.addEventListener('pagehide', function () {
+    YandexAdapter.flushProgress();
+  });
+  window.addEventListener('blur', function () {
+    windowHasFocus = false;
+    refreshGameplayState();
+  });
+  window.addEventListener('focus', function () {
+    windowHasFocus = true;
+    refreshGameplayState();
   });
 
   window.addEventListener('keydown', onKeyDown);
@@ -4520,6 +4994,7 @@ function init() {
   clockInterval = setInterval(onClockTick, 1000);
   newGame();
   maybeShowWelcomeCoach();
+  YandexAdapter.gameReady();
 }
 
 init();
