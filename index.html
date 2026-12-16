@@ -215,6 +215,13 @@ body.is-dragging { cursor: grabbing; }
 .btn:active:not(:disabled) { transform: translateY(1px); }
 .btn:disabled { opacity: .36; cursor: not-allowed; box-shadow: none; filter: none; transform: none; }
 .btn:focus-visible, .stock-slot:focus-visible { outline: 2px solid #ffe4a3; outline-offset: 3px; }
+.btn-sound { padding: 0 13px; }
+.btn-sound .sound-icon { flex: none; }
+.btn-sound .icon-off { display: none; }
+.btn-sound.is-muted { color: rgba(244, 233, 206, .72); }
+.btn-sound.is-muted .icon-on { display: none; }
+.btn-sound.is-muted .icon-off { display: block; }
+.btn-sound.is-muted .sound-label { opacity: .78; }
 
 /* ============================================================
    Стол и игровое поле
@@ -730,11 +737,30 @@ body.is-dragging { cursor: grabbing; }
 /* ============================================================
    Адаптивность
    ============================================================ */
+@media (max-width: 900px) {
+  .btn-sound .sound-label { display: none; }
+  .btn-sound { min-width: 42px; padding: 0 12px; }
+}
 @media (max-width: 760px) {
   .topbar { padding: 9px 12px 10px; }
-  .topbar-inner { flex-wrap: wrap; gap: 9px 12px; min-height: 0; }
-  .controls { width: 100%; gap: 8px; }
-  .controls .btn { flex: 1 1 auto; padding: 0 10px; }
+  .topbar-inner {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) minmax(0, 1fr);
+    grid-template-areas:
+      "brand brand sound"
+      "stat undo new";
+    align-items: center;
+    gap: 8px 6px;
+    min-height: 0;
+  }
+  .brand { grid-area: brand; }
+  .controls { display: contents; }
+  .stat { grid-area: stat; }
+  #undoBtn { grid-area: undo; }
+  #newBtn { grid-area: new; }
+  .btn { padding: 0 10px; }
+  .btn-sound { grid-area: sound; justify-self: end; align-self: center; min-width: 42px; padding: 0 11px; }
+  .btn-sound .sound-label { display: inline; }
   .hint { padding: 4px 10px 9px; font-size: 11.5px; }
 }
 @media (max-width: 620px) {
@@ -746,7 +772,7 @@ body.is-dragging { cursor: grabbing; }
   .logo svg { width: 21px; height: 21px; }
   .brand h1 { font-size: 23px; }
   .brand p { margin-top: 3px; font-size: 9px; letter-spacing: .15em; }
-  .controls { gap: 6px; }
+  .topbar-inner { column-gap: 6px; }
   .stat { height: 40px; padding: 0 10px; gap: 6px; }
   .stat-label { font-size: 9.5px; letter-spacing: .07em; }
   .stat strong { font-size: 17px; }
@@ -760,9 +786,10 @@ body.is-dragging { cursor: grabbing; }
   .stat { padding: 0 8px; }
 }
 @media (max-width: 340px) {
-  .controls { gap: 4px; }
+  .topbar-inner { column-gap: 4px; }
   .btn { font-size: 11.5px; padding: 0 5px; gap: 5px; }
   .btn svg { width: 14px; height: 14px; }
+  .btn-sound { padding: 0 8px; }
   .stat { padding: 0 7px; gap: 5px; }
   .stat-label { letter-spacing: 0; }
   .stat strong { font-size: 16px; }
@@ -823,6 +850,19 @@ body.is-dragging { cursor: grabbing; }
             <path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/>
           </svg>
           <span>Отменить ход</span>
+        </button>
+        <button type="button" class="btn btn-ghost btn-sound" id="soundBtn" aria-pressed="true" aria-label="Звук" title="Звук включён — нажмите, чтобы выключить">
+          <svg class="sound-icon icon-on" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M11 5 6 9H2v6h4l5 4V5Z"/>
+            <path d="M15.5 8.5a5 5 0 0 1 0 7"/>
+            <path d="M18.5 5.5a9 9 0 0 1 0 13"/>
+          </svg>
+          <svg class="sound-icon icon-off" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M11 5 6 9H2v6h4l5 4V5Z"/>
+            <path d="m16 9 6 6"/>
+            <path d="m22 9-6 6"/>
+          </svg>
+          <span class="sound-label">Звук</span>
         </button>
         <button type="button" class="btn btn-gold" id="newBtn" title="Начать новую игру">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -970,6 +1010,7 @@ const wasteSlotEl = document.getElementById('wasteSlot');
 const cardsLayerEl = document.getElementById('cardsLayer');
 const movesEl = document.getElementById('movesValue');
 const undoBtnEl = document.getElementById('undoBtn');
+const soundBtnEl = document.getElementById('soundBtn');
 const newBtnEl = document.getElementById('newBtn');
 const columnEls = Array.from(document.querySelectorAll('.column'));
 const foundationEls = Array.from(document.querySelectorAll('.foundation-slot'));
@@ -993,6 +1034,213 @@ let suppressClicks = false;    // гасит синтетический click с
 let winTimer = null;
 let lastFocusedBeforeWin = null;
 let resizeRaf = 0;
+
+/* ============================================================
+   Звук: мягкие синтезированные эффекты через Web Audio API
+   (без mp3 и других внешних файлов)
+   ============================================================ */
+const SOUND_STORAGE_KEY = 'solitaire-web-sound';
+let soundEnabled = true;
+let audioCtx = null;
+let audioMaster = null;
+let noiseBuffer = null;
+
+function loadSoundPreference() {
+  try {
+    const saved = window.localStorage.getItem(SOUND_STORAGE_KEY);
+    if (saved === '0') soundEnabled = false;
+    else if (saved === '1') soundEnabled = true;
+  } catch (err) { /* localStorage может быть недоступен — просто используем звук по умолчанию */ }
+}
+
+function saveSoundPreference() {
+  try { window.localStorage.setItem(SOUND_STORAGE_KEY, soundEnabled ? '1' : '0'); } catch (err) { /* без сохранения */ }
+}
+
+function updateSoundButton() {
+  if (!soundBtnEl) return;
+  soundBtnEl.classList.toggle('is-muted', !soundEnabled);
+  soundBtnEl.setAttribute('aria-pressed', soundEnabled ? 'true' : 'false');
+  soundBtnEl.title = soundEnabled ? 'Звук включён — нажмите, чтобы выключить' : 'Звук выключен — нажмите, чтобы включить';
+}
+
+/* Контекст создаётся лениво — только при первом звуке после действия пользователя. */
+function getAudioContext() {
+  if (!soundEnabled) return null;
+  const AudioCtor = window.AudioContext || window.webkitAudioContext;
+  if (!AudioCtor) return null;
+
+  if (!audioCtx) {
+    try {
+      audioCtx = new AudioCtor();
+      audioMaster = audioCtx.createGain();
+      audioMaster.gain.value = 0.85;
+      const warmFilter = audioCtx.createBiquadFilter();
+      warmFilter.type = 'lowpass';
+      warmFilter.frequency.value = 6200;
+      warmFilter.Q.value = 0.4;
+      audioMaster.connect(warmFilter);
+      warmFilter.connect(audioCtx.destination);
+    } catch (err) {
+      audioCtx = null;
+      audioMaster = null;
+      return null;
+    }
+  }
+  if (audioCtx.state === 'suspended' || audioCtx.state === 'interrupted') {
+    try {
+      const resumed = audioCtx.resume();
+      if (resumed && typeof resumed.catch === 'function') resumed.catch(function () {});
+    } catch (err) { /* контекст может быть заблокирован политикой браузера */ }
+  }
+  return audioCtx;
+}
+
+function getNoiseBuffer(ctx) {
+  if (!noiseBuffer) {
+    const length = Math.max(1, Math.floor(ctx.sampleRate * 0.7));
+    noiseBuffer = ctx.createBuffer(1, length, ctx.sampleRate);
+    const data = noiseBuffer.getChannelData(0);
+    for (let i = 0; i < length; i++) data[i] = Math.random() * 2 - 1;
+  }
+  return noiseBuffer;
+}
+
+/* Мягкий шорох/щелчок: отфильтрованный шум с плавной огибающей. */
+function soundNoise(ctx, when, f0, f1, dur, peak, q, attack) {
+  const src = ctx.createBufferSource();
+  src.buffer = getNoiseBuffer(ctx);
+  const filter = ctx.createBiquadFilter();
+  filter.type = 'bandpass';
+  filter.frequency.setValueAtTime(f0, when);
+  if (f1 && f1 !== f0) filter.frequency.exponentialRampToValueAtTime(f1, when + dur);
+  filter.Q.value = q;
+  const gain = ctx.createGain();
+  const rise = Math.min(attack, dur * 0.5);
+  gain.gain.setValueAtTime(0.0001, when);
+  gain.gain.exponentialRampToValueAtTime(peak, when + rise);
+  gain.gain.exponentialRampToValueAtTime(0.0001, when + dur);
+  src.connect(filter);
+  filter.connect(gain);
+  gain.connect(audioMaster);
+  src.start(when, Math.random() * 0.25, dur + 0.03);
+}
+
+/* Мягкий тон с плавной атакой и затуханием. */
+function soundTone(ctx, when, freq, dur, peak, options) {
+  options = options || {};
+  const osc = ctx.createOscillator();
+  osc.type = options.type || 'sine';
+  osc.frequency.setValueAtTime(freq, when);
+  if (options.glide) osc.frequency.exponentialRampToValueAtTime(options.glide, when + dur);
+  const gain = ctx.createGain();
+  const attack = options.attack || 0.012;
+  gain.gain.setValueAtTime(0.0001, when);
+  gain.gain.exponentialRampToValueAtTime(peak, when + attack);
+  gain.gain.exponentialRampToValueAtTime(0.0001, when + dur);
+  osc.connect(gain);
+  gain.connect(audioMaster);
+  osc.start(when);
+  osc.stop(when + dur + 0.05);
+}
+
+/* Колокольчик: основной тон и два очень тихих обертона. */
+function soundBell(ctx, when, freq, dur, peak) {
+  soundTone(ctx, when, freq, dur, peak, { type: 'sine', attack: 0.016 });
+  soundTone(ctx, when, freq * 2, dur * 0.62, peak * 0.22, { type: 'sine', attack: 0.01 });
+  soundTone(ctx, when, freq * 3, dur * 0.32, peak * 0.055, { type: 'sine', attack: 0.008 });
+}
+
+function playSound(name, delay) {
+  if (!soundEnabled) return;
+  const ctx = getAudioContext();
+  if (!ctx || !audioMaster) return;
+  const t = ctx.currentTime + 0.012 + (delay || 0);
+
+  switch (name) {
+    case 'draw':
+      soundNoise(ctx, t, 1900, 950, 0.12, 0.055, 0.7, 0.014);
+      soundTone(ctx, t, 640, 0.09, 0.015, { type: 'sine', glide: 430, attack: 0.012 });
+      break;
+    case 'place':
+      soundNoise(ctx, t, 1350, 700, 0.075, 0.042, 0.8, 0.006);
+      soundTone(ctx, t, 185, 0.12, 0.045, { type: 'sine', glide: 105, attack: 0.008 });
+      soundTone(ctx, t, 470, 0.05, 0.011, { type: 'triangle', attack: 0.005 });
+      break;
+    case 'foundation':
+      soundNoise(ctx, t, 2100, 1300, 0.06, 0.036, 0.8, 0.006);
+      soundTone(ctx, t, 640, 0.14, 0.034, { type: 'sine', glide: 760, attack: 0.01 });
+      soundBell(ctx, t + 0.02, 960, 0.32, 0.018);
+      break;
+    case 'flip':
+      soundNoise(ctx, t, 900, 2500, 0.075, 0.03, 0.65, 0.01);
+      soundTone(ctx, t + 0.012, 1250, 0.045, 0.007, { type: 'triangle', glide: 1650, attack: 0.006 });
+      break;
+    case 'undo':
+      soundNoise(ctx, t, 1700, 650, 0.11, 0.032, 0.7, 0.012);
+      soundTone(ctx, t, 310, 0.12, 0.019, { type: 'sine', glide: 205, attack: 0.012 });
+      break;
+    case 'invalid':
+      soundTone(ctx, t, 150, 0.1, 0.034, { type: 'sine', glide: 108, attack: 0.008 });
+      soundNoise(ctx, t, 420, 300, 0.05, 0.012, 0.9, 0.006);
+      break;
+    case 'deal':
+      for (let i = 0; i < 7; i++) {
+        const at = t + i * 0.043 + Math.random() * 0.012;
+        soundNoise(ctx, at, 950 + Math.random() * 450, 1600 + Math.random() * 500, 0.05, 0.028, 0.7, 0.007);
+      }
+      soundTone(ctx, t + 0.03, 230, 0.25, 0.018, { type: 'sine', glide: 320, attack: 0.05 });
+      break;
+    case 'recycle':
+      for (let i = 0; i < 5; i++) {
+        const at = t + i * 0.04 + Math.random() * 0.01;
+        soundNoise(ctx, at, 850 + Math.random() * 350, 1400 + Math.random() * 400, 0.055, 0.026, 0.7, 0.008);
+      }
+      break;
+    case 'toggle':
+      soundBell(ctx, t, 784, 0.28, 0.032);
+      soundBell(ctx, t + 0.09, 1046.5, 0.4, 0.028);
+      break;
+    case 'win': {
+      const notes = [
+        { freq: 523.25, at: 0, dur: 1.7, gain: 0.05 },
+        { freq: 659.25, at: 0.14, dur: 1.7, gain: 0.046 },
+        { freq: 783.99, at: 0.28, dur: 1.9, gain: 0.045 },
+        { freq: 1046.5, at: 0.46, dur: 2.2, gain: 0.047 },
+        { freq: 1318.51, at: 0.7, dur: 2.3, gain: 0.034 }
+      ];
+      for (const note of notes) soundBell(ctx, t + note.at, note.freq, note.dur, note.gain);
+      /* тёплая тихая подложка */
+      soundTone(ctx, t, 130.81, 3.3, 0.015, { type: 'sine', attack: 0.35 });
+      soundTone(ctx, t, 196, 3.1, 0.011, { type: 'sine', attack: 0.4 });
+      soundTone(ctx, t, 261.63, 2.8, 0.009, { type: 'triangle', attack: 0.3 });
+      /* лёгкие «искры» в конце */
+      soundBell(ctx, t + 0.96, 1567.98, 1.5, 0.016);
+      soundBell(ctx, t + 1.14, 2093, 1.4, 0.01);
+      break;
+    }
+    default:
+      break;
+  }
+}
+
+function toggleSound() {
+  soundEnabled = !soundEnabled;
+  saveSoundPreference();
+  updateSoundButton();
+  if (soundEnabled) {
+    playSound('toggle');
+    announce('Звук включён.');
+  } else {
+    announce('Звук выключен.');
+    if (audioCtx && audioCtx.state === 'running') {
+      try {
+        const suspended = audioCtx.suspend();
+        if (suspended && typeof suspended.catch === 'function') suspended.catch(function () {});
+      } catch (err) { /* не критично */ }
+    }
+  }
+}
 
 /* ============================================================
    Раздача и снимки
@@ -1057,7 +1305,11 @@ function locateCard(cardId) {
 }
 
 function revealTop(col) {
-  if (col.length > 0 && !col[col.length - 1].faceUp) col[col.length - 1].faceUp = true;
+  if (col.length > 0 && !col[col.length - 1].faceUp) {
+    col[col.length - 1].faceUp = true;
+    return true;
+  }
+  return false;
 }
 
 function canPutOnFoundation(card, foundationIndex) {
@@ -1327,6 +1579,7 @@ function undoMove() {
 
   state = undoStack.pop();
   sync();
+  playSound('undo');
   announce('Ход отменён. Ходов: ' + state.moves + '.');
 }
 
@@ -1347,6 +1600,7 @@ function showWinOverlay() {
   winMovesEl.textContent = String(state.moves);
   lastFocusedBeforeWin = document.activeElement instanceof HTMLElement ? document.activeElement : null;
   winOverlayEl.hidden = false;
+  playSound('win');
   announce('Победа! Пасьянс сложился за ' + state.moves + ' ходов.');
   requestAnimationFrame(function () {
     if (!winOverlayEl.hidden) winNewBtnEl.focus({ preventScroll: true });
@@ -1387,6 +1641,7 @@ function drawFromStock() {
   }
   state.moves += 1;
   sync();
+  playSound(hasStock ? 'draw' : 'recycle');
   announce(hasStock ? 'Открыта карта. Ходов: ' + state.moves + '.' : 'Сброс перевёрнут в колоду. Ходов: ' + state.moves + '.');
   checkWin();
 }
@@ -1403,16 +1658,19 @@ function tryMoveToFoundation(cardId) {
 
   saveHistory();
 
+  let flipped = false;
   if (loc.pile === 'waste') {
     state.waste.pop();
   } else {
     const col = state.tableau[loc.pileIndex];
     col.pop();
-    revealTop(col);
+    flipped = revealTop(col);
   }
   state.foundations[foundationIndex].push(loc.card);
   state.moves += 1;
   sync();
+  playSound('foundation');
+  if (flipped) playSound('flip', 0.085);
   announce(cardName(loc.card) + ' — на базу. Ходов: ' + state.moves + '.');
   checkWin();
   return true;
@@ -1441,6 +1699,7 @@ function canDrop(d, target) {
 
 function applyDrop(cards, source, target) {
   saveHistory();
+  let flipped = false;
 
   if (source.pile === 'tableau') {
     const from = state.tableau[source.pileIndex];
@@ -1450,7 +1709,7 @@ function applyDrop(cards, source, target) {
     } else {
       state.tableau[target.index].push.apply(state.tableau[target.index], moved);
     }
-    revealTop(from);
+    flipped = revealTop(from);
   } else if (source.pile === 'waste') {
     const card = state.waste.pop();
     if (target.type === 'foundation') state.foundations[target.index].push(card);
@@ -1462,6 +1721,8 @@ function applyDrop(cards, source, target) {
 
   state.moves += 1;
   sync();
+  playSound(target.type === 'foundation' ? 'foundation' : 'place');
+  if (flipped) playSound('flip', 0.085);
 
   const extra = cards.length > 1 ? ' и ещё ' + (cards.length - 1) + ' ' + pluralCards(cards.length - 1) : '';
   const dest = target.type === 'foundation' ? 'на базу' : 'в игровой столбец';
@@ -1724,6 +1985,7 @@ function finishDrag(x, y) {
   if (valid) {
     applyDrop(cards, source, target);
   } else {
+    playSound('invalid');
     // Возвращаем карты на место (sync заодно сбросит смещение и z-index).
     sync();
   }
@@ -1830,12 +2092,16 @@ function buildConfetti() {
    ============================================================ */
 function init() {
   buildConfetti();
+  loadSoundPreference();
+  updateSoundButton();
 
   newBtnEl.addEventListener('click', function () {
     newGame();
+    playSound('deal');
     newBtnEl.focus({ preventScroll: true });
   });
   undoBtnEl.addEventListener('click', undoMove);
+  soundBtnEl.addEventListener('click', toggleSound);
 
   stockSlotEl.addEventListener('click', onStockClick);
   cardsLayerEl.addEventListener('pointerdown', onPointerDown);
@@ -1845,6 +2111,7 @@ function init() {
 
   winNewBtnEl.addEventListener('click', function () {
     newGame();
+    playSound('deal');
     newBtnEl.focus({ preventScroll: true });
   });
   winCloseBtnEl.addEventListener('click', function () {
