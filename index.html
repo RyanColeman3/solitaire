@@ -1,0 +1,1866 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0b3a29">
+<meta name="description" content="Пасьянс Косынка — классическая игра в одном файле. Перетаскивайте карты мышью или пальцем, отменяйте ходы и играйте офлайн прямо в браузере.">
+<title>Пасьянс Косынка — играть онлайн</title>
+<link rel="canonical" href="https://ryancoleman3.github.io/solitaire/">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Пасьянс Косынка — играть онлайн">
+<meta property="og:description" content="Классический пасьянс «Косынка» в браузере: перетаскивайте карты, отменяйте ходы, играйте офлайн.">
+<meta property="og:url" content="https://ryancoleman3.github.io/solitaire/">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%230e4632'/%3E%3Cpath fill='%23f1d28a' d='M32 8c-5 7-19 16-19 26 0 6 4.5 10 9.8 10 3.2 0 6-1.5 7.6-4-.4 4-2 7-5.4 9.6h14c-3.4-2.6-5-5.6-5.4-9.6 1.6 2.5 4.4 4 7.6 4C47.5 44 52 40 52 34c0-10-14-19-20-26z'/%3E%3C/svg%3E">
+<style>
+/* ============================================================
+   База
+   ============================================================ */
+*, *::before, *::after { box-sizing: border-box; }
+html, body { height: 100%; margin: 0; }
+body {
+  overflow: hidden;
+  overscroll-behavior: none;
+  -webkit-tap-highlight-color: transparent;
+  background-color: #0a3526;
+  background-image:
+    radial-gradient(ellipse 78% 60% at 50% 38%, rgba(94, 190, 136, .44) 0%, rgba(46, 131, 92, .20) 46%, rgba(10, 52, 37, 0) 74%),
+    radial-gradient(ellipse 118% 98% at 50% 50%, rgba(5, 31, 22, 0) 42%, rgba(2, 15, 10, .66) 100%),
+    repeating-linear-gradient(45deg, rgba(255, 255, 255, .017) 0 1px, transparent 1px 3px),
+    repeating-linear-gradient(-45deg, rgba(0, 0, 0, .052) 0 1px, transparent 1px 3px),
+    linear-gradient(180deg, #12523b 0%, #0d412e 55%, #082d20 100%);
+  color: #f7f0df;
+  font-family: "Segoe UI", "Helvetica Neue", Arial, sans-serif;
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+}
+/* едва заметная «шероховатость» сукна */
+body::before {
+  content: "";
+  position: fixed;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  opacity: .22;
+  mix-blend-mode: soft-light;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+}
+button { font-family: inherit; }
+.svg-defs { position: absolute; width: 0; height: 0; overflow: hidden; }
+.sr-only {
+  position: absolute !important;
+  width: 1px; height: 1px;
+  margin: -1px; padding: 0; border: 0;
+  overflow: hidden; clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
+:focus-visible { outline: 2px solid #ffe4a3; outline-offset: 2px; }
+
+.app {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  flex-direction: column;
+  height: 100vh;
+  height: 100dvh;
+  padding-left: env(safe-area-inset-left, 0px);
+  padding-right: env(safe-area-inset-right, 0px);
+  padding-bottom: env(safe-area-inset-bottom, 0px);
+  overflow: hidden;
+  -webkit-user-select: none;
+  user-select: none;
+}
+body.is-dragging { cursor: grabbing; }
+
+/* ============================================================
+   Шапка
+   ============================================================ */
+.topbar {
+  position: relative;
+  z-index: 20;
+  flex: none;
+  padding: 11px clamp(14px, 2.6vw, 38px);
+  background: linear-gradient(180deg, rgba(4, 23, 16, .82) 0%, rgba(5, 27, 19, .48) 100%);
+  border-bottom: 1px solid rgba(240, 211, 146, .16);
+  box-shadow: 0 12px 30px rgba(0, 0, 0, .15);
+}
+.topbar::before {
+  content: "";
+  position: absolute;
+  top: 0; left: 0; right: 0;
+  height: 2px;
+  background: linear-gradient(90deg, transparent, rgba(242, 213, 148, .62) 16%, rgba(242, 213, 148, .62) 84%, transparent);
+  pointer-events: none;
+}
+.topbar-inner {
+  max-width: 1220px;
+  min-height: 46px;
+  margin: 0 auto;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 18px;
+}
+.brand {
+  display: flex;
+  align-items: center;
+  gap: 13px;
+  min-width: 0;
+}
+.logo {
+  flex: none;
+  width: 46px; height: 46px;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  color: #12301f;
+  background: radial-gradient(circle at 34% 27%, #fff4cb 0%, #ecc878 48%, #c69943 100%);
+  border: 1.5px solid rgba(255, 241, 198, .8);
+  box-shadow: 0 3px 10px rgba(0, 0, 0, .35), inset 0 0 0 3px rgba(15, 52, 36, .16);
+}
+.logo svg { width: 24px; height: 24px; margin-top: 1px; color: #12301f; }
+.brand-text { min-width: 0; }
+.brand h1 {
+  margin: 0;
+  color: #fbf2d9;
+  font-family: Georgia, "Times New Roman", serif;
+  font-size: clamp(24px, 2vw, 29px);
+  font-weight: 700;
+  line-height: 1.04;
+  letter-spacing: .01em;
+  text-shadow: 0 2px 8px rgba(0, 0, 0, .35);
+}
+.brand p {
+  margin: 4px 0 0;
+  color: rgba(246, 231, 194, .6);
+  font-size: 10.5px;
+  font-weight: 600;
+  letter-spacing: .19em;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+.controls {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex: none;
+}
+.stat {
+  height: 42px;
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 0 14px;
+  border-radius: 12px;
+  background: rgba(4, 28, 19, .46);
+  border: 1px solid rgba(240, 211, 146, .18);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .045);
+}
+.stat-label {
+  color: rgba(246, 231, 194, .62);
+  font-size: 10.5px;
+  font-weight: 700;
+  letter-spacing: .13em;
+  text-transform: uppercase;
+}
+.stat strong {
+  min-width: 1.4ch;
+  color: #f4d78f;
+  font-size: 19px;
+  font-weight: 700;
+  line-height: 1;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+.btn {
+  height: 42px;
+  touch-action: manipulation;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 0 16px;
+  border-radius: 12px;
+  border: 1px solid transparent;
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 1;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: transform .16s ease, background-color .18s ease, border-color .18s ease, box-shadow .18s ease, filter .18s ease, opacity .18s ease;
+}
+.btn svg { width: 17px; height: 17px; flex: none; }
+.btn-ghost {
+  color: #f4e9ce;
+  background: rgba(8, 36, 26, .5);
+  border-color: rgba(244, 215, 150, .28);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .06);
+}
+.btn-ghost:hover:not(:disabled) {
+  background: rgba(20, 64, 46, .78);
+  border-color: rgba(244, 215, 150, .55);
+}
+.btn-gold {
+  color: #20351f;
+  font-weight: 700;
+  background: linear-gradient(180deg, #fae6ae 0%, #e9c572 55%, #d2a64e 100%);
+  border-color: rgba(255, 244, 202, .82);
+  box-shadow: 0 6px 16px rgba(0, 0, 0, .26), inset 0 1px 0 rgba(255, 255, 255, .68);
+}
+.btn-gold:hover {
+  filter: brightness(1.045);
+  transform: translateY(-1px);
+  box-shadow: 0 8px 20px rgba(0, 0, 0, .32), inset 0 1px 0 rgba(255, 255, 255, .74);
+}
+.btn:active:not(:disabled) { transform: translateY(1px); }
+.btn:disabled { opacity: .36; cursor: not-allowed; box-shadow: none; filter: none; transform: none; }
+.btn:focus-visible, .stock-slot:focus-visible { outline: 2px solid #ffe4a3; outline-offset: 3px; }
+
+/* ============================================================
+   Стол и игровое поле
+   ============================================================ */
+.stage {
+  position: relative;
+  z-index: 2;
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  padding: clamp(8px, 1.6vh, 16px) clamp(8px, 2vw, 26px);
+  overflow: auto;
+  /* Скрытые полосы прокрутки не отнимают место у стола и не дают «застрять» раскладке при ресайзе. */
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+.stage::-webkit-scrollbar { width: 0; height: 0; display: none; }
+
+.board {
+  position: relative;
+  flex: none;
+  margin: auto;
+  --cw: 110px;
+  --ch: 156px;
+  --gap: 14px;
+  --gap-y: 16px;
+  --tableau-h: 400px;
+}
+
+.top-row {
+  position: relative;
+  z-index: 1;
+  display: grid;
+  grid-template-columns: repeat(7, var(--cw));
+  column-gap: var(--gap);
+  align-items: start;
+  height: var(--ch);
+}
+.top-gap { width: var(--cw); height: var(--ch); pointer-events: none; }
+
+.slot {
+  position: relative;
+  width: var(--cw);
+  height: var(--ch);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  border-radius: calc(var(--cw) * .075);
+  background: rgba(3, 26, 18, .25);
+  border: 1.5px dashed rgba(243, 228, 190, .22);
+  box-shadow: inset 0 2px 8px rgba(0, 0, 0, .26);
+  color: rgba(243, 228, 190, .32);
+  transition: border-color .18s ease, background-color .18s ease, box-shadow .18s ease;
+}
+.stock-slot {
+  margin: 0;
+  font: inherit;
+  appearance: none;
+  -webkit-appearance: none;
+  cursor: pointer;
+  touch-action: manipulation;
+  color: rgba(243, 228, 190, .8);
+}
+.stock-slot:hover:not(:disabled) {
+  background: rgba(3, 26, 18, .38);
+  border-color: rgba(243, 228, 190, .5);
+}
+.stock-slot:disabled { cursor: default; }
+.recycle {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: calc(var(--cw) * .06);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity .2s ease;
+}
+.recycle svg { width: calc(var(--cw) * .33); height: calc(var(--cw) * .33); display: block; }
+.recycle span {
+  font-size: max(7px, calc(var(--cw) * .102));
+  font-weight: 700;
+  line-height: 1;
+  letter-spacing: .1em;
+  text-transform: uppercase;
+}
+.board.stock-empty .recycle { opacity: 1; }
+.board.no-redeal .recycle { opacity: .24; }
+.slot-suit {
+  width: 44%; height: 44%;
+  color: rgba(243, 228, 190, .26);
+  pointer-events: none;
+}
+
+.tableau {
+  position: relative;
+  z-index: 1;
+  display: grid;
+  grid-template-columns: repeat(7, var(--cw));
+  column-gap: var(--gap);
+  height: var(--tableau-h);
+  margin-top: var(--gap-y);
+}
+.column {
+  position: relative;
+  width: var(--cw);
+  height: 100%;
+  border-radius: calc(var(--cw) * .075);
+  transition: box-shadow .16s ease, background-color .16s ease;
+}
+.column::before {
+  content: "";
+  position: absolute;
+  top: 0; left: 0;
+  width: 100%; height: var(--ch);
+  border-radius: inherit;
+  background: rgba(3, 26, 18, .21);
+  border: 1.5px dashed rgba(243, 228, 190, .18);
+  box-shadow: inset 0 2px 8px rgba(0, 0, 0, .22);
+  pointer-events: none;
+}
+.column::after {
+  content: "K";
+  position: absolute;
+  left: 50%;
+  top: calc(var(--ch) * .5);
+  transform: translate(-50%, -50%);
+  color: rgba(243, 228, 190, .1);
+  font-family: Georgia, "Times New Roman", serif;
+  font-size: calc(var(--cw) * .36);
+  font-weight: 700;
+  line-height: 1;
+  pointer-events: none;
+}
+.column.drop-ok {
+  background: linear-gradient(180deg, rgba(255, 228, 160, .11) 0%, rgba(255, 228, 160, .015) 100%);
+}
+.column.drop-ok::before {
+  border-style: solid;
+  border-color: rgba(255, 230, 165, .95);
+  background: rgba(255, 228, 160, .12);
+  box-shadow: 0 0 0 2px rgba(255, 230, 165, .55), 0 0 24px rgba(255, 214, 120, .3), inset 0 2px 8px rgba(0, 0, 0, .18);
+}
+.column.drop-bad {
+  background: rgba(255, 105, 95, .04);
+}
+.column.drop-bad::before {
+  border-style: solid;
+  border-color: rgba(255, 135, 120, .7);
+  background: rgba(255, 105, 95, .06);
+  box-shadow: 0 0 0 2px rgba(255, 135, 120, .32), inset 0 2px 8px rgba(0, 0, 0, .2);
+}
+.foundation-slot.drop-ok {
+  border-style: solid;
+  border-color: #ffe39a;
+  background: rgba(255, 228, 160, .16);
+  box-shadow: 0 0 0 2px rgba(255, 230, 165, .75), 0 0 26px rgba(255, 214, 120, .28), inset 0 2px 8px rgba(0, 0, 0, .15);
+}
+.foundation-slot.drop-ok .slot-suit { color: rgba(255, 235, 185, .62); }
+.foundation-slot.drop-bad {
+  border-color: rgba(255, 135, 120, .72);
+  background: rgba(255, 105, 95, .07);
+  box-shadow: 0 0 0 2px rgba(255, 135, 120, .32), inset 0 2px 8px rgba(0, 0, 0, .2);
+}
+.card.drop-target {
+  box-shadow: 0 0 0 2.5px #ffe4a3, 0 0 24px rgba(255, 221, 140, .62), 0 calc(var(--cw) * .018) calc(var(--cw) * .05) rgba(0, 0, 0, .34);
+}
+
+.cards-layer {
+  position: absolute;
+  inset: 0;
+  z-index: 5;
+  pointer-events: none;
+}
+
+/* ============================================================
+   Карты
+   ============================================================ */
+.card {
+  position: absolute;
+  left: 0; top: 0;
+  width: var(--cw);
+  height: var(--ch);
+  z-index: 1;
+  pointer-events: none;
+  touch-action: none;
+  border-radius: calc(var(--cw) * .075);
+  transform: translate3d(calc(var(--x, 0px) + var(--dx, 0px)), calc(var(--y, 0px) + var(--dy, 0px)), 0);
+  transition: transform .28s cubic-bezier(.2, .78, .22, 1), box-shadow .16s ease;
+  box-shadow: 0 calc(var(--cw) * .012) calc(var(--cw) * .045) rgba(0, 0, 0, .34), 0 1px 2px rgba(0, 0, 0, .3);
+  perspective: calc(var(--cw) * 5);
+  will-change: auto;
+}
+.card.is-interactive { pointer-events: auto; cursor: grab; }
+.card.is-interactive:hover {
+  box-shadow: 0 calc(var(--cw) * .018) calc(var(--cw) * .06) rgba(0, 0, 0, .38), 0 0 0 1px rgba(255, 242, 206, .22);
+}
+.card.is-dragging {
+  pointer-events: none !important;
+  cursor: grabbing;
+  transition: none !important;
+  box-shadow: 0 14px 30px rgba(0, 0, 0, .46), 0 3px 8px rgba(0, 0, 0, .3);
+}
+.board.is-dragging .card { pointer-events: none !important; }
+.cards-layer.no-anim .card,
+.cards-layer.no-anim .card-inner { transition: none !important; }
+
+.card-inner {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  transform-style: preserve-3d;
+  -webkit-transform-style: preserve-3d;
+  transform: rotateY(180deg);
+  transition: transform .34s cubic-bezier(.3, .82, .3, 1);
+}
+.card.is-up .card-inner { transform: rotateY(0deg); }
+.card-face, .card-back {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  overflow: hidden;
+  -webkit-backface-visibility: hidden;
+  backface-visibility: hidden;
+}
+
+/* ---------- Лицевая сторона ---------- */
+.card.red {
+  --ink: #c7263c;
+  --court-bg-1: rgba(200, 48, 64, .12);
+  --court-bg-2: rgba(237, 186, 98, .22);
+  --court-line: rgba(178, 36, 54, .4);
+  --court-line-soft: rgba(178, 36, 54, .22);
+}
+.card.black {
+  --ink: #1a2634;
+  --court-bg-1: rgba(28, 43, 60, .09);
+  --court-bg-2: rgba(214, 172, 90, .24);
+  --court-line: rgba(28, 43, 60, .38);
+  --court-line-soft: rgba(28, 43, 60, .2);
+}
+.card-face {
+  border: 1px solid rgba(48, 40, 28, .22);
+  background: linear-gradient(148deg, #fffefa 0%, #fdfaf2 50%, #f4edde 100%);
+  color: var(--ink);
+}
+.corner {
+  position: absolute;
+  display: flex;
+  align-items: center;
+  gap: calc(var(--cw) * .022);
+  font-family: "Segoe UI", "Helvetica Neue", Arial, sans-serif;
+  font-weight: 800;
+  line-height: 1;
+  white-space: nowrap;
+}
+.corner-tl { left: calc(var(--cw) * .074); top: calc(var(--cw) * .066); }
+.corner-br { right: calc(var(--cw) * .074); bottom: calc(var(--cw) * .066); transform: rotate(180deg); }
+.corner-rank {
+  font-size: calc(var(--cw) * .205);
+  letter-spacing: -.035em;
+  font-variant-numeric: lining-nums tabular-nums;
+}
+.corner-suit {
+  width: calc(var(--cw) * .16);
+  height: calc(var(--cw) * .16);
+  flex: none;
+  display: block;
+  fill: currentColor;
+}
+/* Если столбец сжат по высоте, у закрытых карт индекс переезжает в самый верх видимой полоски. */
+.card.is-compact .corner-tl { top: calc(var(--cw) * .024); left: calc(var(--cw) * .05); gap: calc(var(--cw) * .02); }
+.card.is-compact .corner-tl .corner-rank { font-size: calc(var(--cw) * .13); }
+.card.is-compact .corner-tl .corner-suit { width: calc(var(--cw) * .115); height: calc(var(--cw) * .115); }
+.card.is-tight .corner-tl { top: calc(var(--cw) * .014); left: calc(var(--cw) * .045); gap: calc(var(--cw) * .018); }
+.card.is-tight .corner-tl .corner-rank { font-size: calc(var(--cw) * .095); }
+.card.is-tight .corner-tl .corner-suit { width: calc(var(--cw) * .088); height: calc(var(--cw) * .088); }
+
+/* ---------- Числовые карты: «пипсы» ---------- */
+.pips {
+  position: absolute;
+  inset: 0;
+  --pip-size: calc(var(--cw) * .185);
+  pointer-events: none;
+}
+.pips.ace { --pip-size: calc(var(--cw) * .46); }
+.pip {
+  position: absolute;
+  display: block;
+  width: var(--pip-size);
+  height: var(--pip-size);
+  transform: translate(-50%, -50%);
+}
+.pip.flip { transform: translate(-50%, -50%) rotate(180deg); }
+.pip svg { width: 100%; height: 100%; display: block; fill: currentColor; }
+
+/* ---------- Фигурные карты ---------- */
+.court {
+  position: absolute;
+  left: 19%; right: 19%;
+  top: 21%; bottom: 21%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: calc(var(--cw) * .012);
+  border: 1.5px solid var(--court-line);
+  border-radius: calc(var(--cw) * .055);
+  background: linear-gradient(140deg, var(--court-bg-1) 0%, var(--court-bg-2) 100%);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .3);
+  overflow: hidden;
+  pointer-events: none;
+}
+.court::before {
+  content: "";
+  position: absolute;
+  inset: calc(var(--cw) * .034);
+  border: 1px solid var(--court-line-soft);
+  border-radius: calc(var(--cw) * .032);
+  pointer-events: none;
+}
+.court::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: repeating-linear-gradient(45deg, transparent 0 5px, rgba(178, 134, 58, .09) 5px 6px);
+  pointer-events: none;
+}
+.court-pip {
+  position: relative;
+  z-index: 1;
+  flex: none;
+  width: calc(var(--cw) * .155);
+  height: calc(var(--cw) * .155);
+  fill: currentColor;
+}
+.court-letter {
+  position: relative;
+  z-index: 1;
+  font-family: Georgia, "Times New Roman", serif;
+  font-size: calc(var(--cw) * .415);
+  font-weight: 700;
+  line-height: .9;
+  letter-spacing: -.02em;
+}
+
+/* ---------- Рубашка ---------- */
+.card-back {
+  transform: rotateY(180deg);
+  border: 1px solid rgba(5, 20, 34, .62);
+  color: #edcf92;
+  background-color: #163854;
+  background-image:
+    linear-gradient(145deg, rgba(94, 148, 189, .4) 0%, rgba(25, 64, 97, .2) 44%, rgba(7, 26, 43, .58) 100%),
+    repeating-linear-gradient(45deg, rgba(240, 209, 146, .17) 0 1px, transparent 1px calc(var(--cw) * .1)),
+    repeating-linear-gradient(-45deg, rgba(240, 209, 146, .17) 0 1px, transparent 1px calc(var(--cw) * .1));
+}
+.back-frame {
+  position: absolute;
+  inset: calc(var(--cw) * .072);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid rgba(246, 218, 158, .82);
+  border-radius: calc(var(--cw) * .045);
+  box-shadow:
+    inset 0 0 0 calc(var(--cw) * .02) rgba(7, 27, 45, .42),
+    inset 0 0 0 calc(var(--cw) * .027) rgba(246, 218, 158, .34);
+}
+.back-frame::before {
+  content: "";
+  position: absolute;
+  inset: calc(var(--cw) * .066);
+  border: 1px dashed rgba(246, 218, 158, .38);
+  border-radius: calc(var(--cw) * .03);
+  pointer-events: none;
+}
+.back-emblem {
+  position: relative;
+  z-index: 1;
+  width: calc(var(--cw) * .31);
+  height: calc(var(--cw) * .31);
+  color: rgba(248, 222, 164, .92);
+  filter: drop-shadow(0 1px 1px rgba(0, 0, 0, .35));
+}
+
+/* ============================================================
+   Подсказка внизу
+   ============================================================ */
+.hint {
+  position: relative;
+  z-index: 15;
+  flex: none;
+  padding: 5px 16px 11px;
+  color: rgba(245, 232, 199, .62);
+  font-size: 12.5px;
+  line-height: 1.4;
+  letter-spacing: .015em;
+  text-align: center;
+  text-shadow: 0 1px 2px rgba(0, 0, 0, .3);
+}
+.hint .dot { margin: 0 .55em; opacity: .5; }
+.hint-touch { display: none; }
+@media (hover: none) and (pointer: coarse) {
+  .hint-mouse { display: none; }
+  .hint-touch { display: inline; }
+}
+
+/* ============================================================
+   Победа
+   ============================================================ */
+.win-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 100;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+  background: radial-gradient(ellipse at 50% 44%, rgba(13, 58, 41, .58) 0%, rgba(3, 15, 11, .84) 100%);
+  -webkit-backdrop-filter: blur(3px);
+  backdrop-filter: blur(3px);
+  animation: overlayFade .25s ease both;
+}
+.win-overlay[hidden] { display: none; }
+.confetti { position: absolute; inset: 0; overflow: hidden; pointer-events: none; }
+.confetti i {
+  position: absolute;
+  top: -24px;
+  left: var(--x);
+  width: 8px; height: 14px;
+  border-radius: 2px;
+  background: var(--c);
+  opacity: 0;
+  animation: confettiFall var(--dur) linear var(--delay) infinite;
+}
+.win-dialog {
+  position: relative;
+  width: min(460px, 100%);
+  padding: 34px 32px 30px;
+  border-radius: 24px;
+  border: 1px solid rgba(244, 215, 150, .42);
+  background: linear-gradient(165deg, #1d5c43 0%, #104431 55%, #0b3224 100%);
+  box-shadow: 0 28px 70px rgba(0, 0, 0, .55), inset 0 1px 0 rgba(255, 255, 255, .14), 0 0 0 6px rgba(7, 33, 24, .36);
+  color: #f7f0df;
+  text-align: center;
+  animation: winPop .4s cubic-bezier(.2, .9, .3, 1.15) both;
+}
+.win-dialog::before {
+  content: "";
+  position: absolute;
+  inset: 10px;
+  border: 1px solid rgba(244, 215, 150, .17);
+  border-radius: 16px;
+  pointer-events: none;
+}
+.win-emblem {
+  width: 68px; height: 68px;
+  margin: 0 auto 14px;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  color: #14301f;
+  background: radial-gradient(circle at 34% 27%, #fff4cb 0%, #ecc878 50%, #c99b46 100%);
+  border: 2px solid rgba(255, 243, 205, .78);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, .35), inset 0 0 0 4px rgba(15, 52, 36, .15);
+}
+.win-emblem svg { width: 32px; height: 32px; color: #14301f; }
+.win-kicker {
+  margin: 0 0 6px;
+  color: #f2d387;
+  font-size: 11.5px;
+  font-weight: 700;
+  letter-spacing: .22em;
+  text-transform: uppercase;
+}
+.win-dialog h2 {
+  margin: 0 0 10px;
+  color: #fff6df;
+  font-family: Georgia, "Times New Roman", serif;
+  font-size: clamp(28px, 4vw, 36px);
+  font-weight: 700;
+  line-height: 1.1;
+  text-shadow: 0 2px 10px rgba(0, 0, 0, .3);
+}
+.win-dialog p {
+  margin: 0;
+  color: rgba(247, 240, 223, .8);
+  font-size: 15px;
+  line-height: 1.55;
+}
+.win-dialog p strong { color: #f6d88c; font-size: 1.1em; }
+.win-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 10px;
+  margin-top: 24px;
+}
+.win-actions .btn { height: 44px; }
+
+@keyframes overlayFade { from { opacity: 0; } to { opacity: 1; } }
+@keyframes winPop {
+  from { opacity: 0; transform: translateY(16px) scale(.94); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
+}
+@keyframes confettiFall {
+  0% { transform: translate3d(0, -8vh, 0) rotate(0deg); opacity: 0; }
+  8% { opacity: 1; }
+  100% { transform: translate3d(var(--drift), 108vh, 0) rotate(var(--spin)); opacity: .9; }
+}
+
+/* ============================================================
+   Адаптивность
+   ============================================================ */
+@media (max-width: 760px) {
+  .topbar { padding: 9px 12px 10px; }
+  .topbar-inner { flex-wrap: wrap; gap: 9px 12px; min-height: 0; }
+  .controls { width: 100%; gap: 8px; }
+  .controls .btn { flex: 1 1 auto; padding: 0 10px; }
+  .hint { padding: 4px 10px 9px; font-size: 11.5px; }
+}
+@media (max-width: 620px) {
+  .hint-extra { display: none; }
+}
+@media (max-width: 420px) {
+  .brand { gap: 10px; }
+  .logo { width: 40px; height: 40px; }
+  .logo svg { width: 21px; height: 21px; }
+  .brand h1 { font-size: 23px; }
+  .brand p { margin-top: 3px; font-size: 9px; letter-spacing: .15em; }
+  .controls { gap: 6px; }
+  .stat { height: 40px; padding: 0 10px; gap: 6px; }
+  .stat-label { font-size: 9.5px; letter-spacing: .07em; }
+  .stat strong { font-size: 17px; }
+  .btn { height: 40px; padding: 0 9px; gap: 6px; font-size: 12.5px; }
+  .btn svg { width: 15px; height: 15px; }
+  .win-dialog { padding: 28px 20px 24px; }
+}
+@media (max-width: 365px) {
+  .brand p { display: none; }
+  .btn { font-size: 12px; padding: 0 7px; }
+  .stat { padding: 0 8px; }
+}
+@media (max-width: 340px) {
+  .controls { gap: 4px; }
+  .btn { font-size: 11.5px; padding: 0 5px; gap: 5px; }
+  .btn svg { width: 14px; height: 14px; }
+  .stat { padding: 0 7px; gap: 5px; }
+  .stat-label { letter-spacing: 0; }
+  .stat strong { font-size: 16px; }
+}
+@media (max-height: 620px) {
+  .hint { display: none; }
+  .topbar { padding-top: 8px; padding-bottom: 8px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .card, .card-inner, .btn, .stock-slot, .column, .recycle { transition-duration: .001ms !important; }
+  .confetti { display: none; }
+  .win-overlay, .win-dialog { animation: none !important; }
+}
+</style>
+</head>
+<body>
+
+<!-- Встроенные SVG-масти: используются и на картах, и в пустых ячейках, и в логотипе -->
+<svg class="svg-defs" aria-hidden="true" focusable="false" xmlns="http://www.w3.org/2000/svg">
+  <symbol id="i-suit-spades" viewBox="0 0 24 24">
+    <path fill="currentColor" d="M12 2.2C9.8 5.6 3 9.7 3 14.1 3 16.9 5.2 19 7.8 19c1.5 0 2.9-.7 3.7-1.9-.1 1.9-.9 3.4-2.4 4.3-.4.2-.2.6.2.6h5.4c.4 0 .6-.4.2-.6-1.5-.9-2.3-2.4-2.4-4.3.8 1.2 2.2 1.9 3.7 1.9C18.8 19 21 16.9 21 14.1 21 9.7 14.2 5.6 12 2.2Z"/>
+  </symbol>
+  <symbol id="i-suit-hearts" viewBox="0 0 24 24">
+    <path fill="currentColor" d="M12 21.3C10.6 20.1 2.4 14.5 2.4 8.7 2.4 5.2 5 2.6 8.1 2.6c1.8 0 3.2.9 3.9 2.2c.7-1.3 2.1-2.2 3.9-2.2C19 2.6 21.6 5.2 21.6 8.7c0 5.8-8.2 11.4-9.6 12.6Z"/>
+  </symbol>
+  <symbol id="i-suit-diamonds" viewBox="0 0 24 24">
+    <path fill="currentColor" d="M12 2.2 21.4 12 12 21.8 2.6 12Z"/>
+  </symbol>
+  <symbol id="i-suit-clubs" viewBox="0 0 24 24">
+    <circle cx="12" cy="7.1" r="4.1" fill="currentColor"/>
+    <circle cx="6.4" cy="12.8" r="4.1" fill="currentColor"/>
+    <circle cx="17.6" cy="12.8" r="4.1" fill="currentColor"/>
+    <circle cx="12" cy="12.2" r="3.4" fill="currentColor"/>
+    <path fill="currentColor" d="M12 13c-1 3.1-2.6 5.5-4.9 7.3-.4.3-.2.9.3.9h9.2c.5 0 .7-.6.3-.9C14.6 18.5 13 16.1 12 13Z"/>
+  </symbol>
+</svg>
+
+<div class="app">
+  <header class="topbar">
+    <div class="topbar-inner">
+      <div class="brand">
+        <div class="logo" aria-hidden="true">
+          <svg viewBox="0 0 24 24"><use href="#i-suit-spades"></use></svg>
+        </div>
+        <div class="brand-text">
+          <h1>Косынка</h1>
+          <p>Классический пасьянс</p>
+        </div>
+      </div>
+      <div class="controls">
+        <div class="stat" title="Счётчик ходов">
+          <span class="stat-label">Ходы</span>
+          <strong id="movesValue" aria-label="Количество ходов">0</strong>
+        </div>
+        <button type="button" class="btn btn-ghost" id="undoBtn" title="Отменить последний ход (Ctrl+Z)" disabled>
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M9 14 4 9l5-5"/>
+            <path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/>
+          </svg>
+          <span>Отменить ход</span>
+        </button>
+        <button type="button" class="btn btn-gold" id="newBtn" title="Начать новую игру">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M3 7h3.5c4.5 0 6.5 10 11 10H21"/>
+            <path d="M3 17h3.5c1.5 0 2.8-1.1 3.9-2.5"/>
+            <path d="M14.5 7H21"/>
+            <path d="m18 4 3 3-3 3"/>
+            <path d="m18 14 3 3-3 3"/>
+          </svg>
+          <span>Новая игра</span>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <section class="stage" id="stage" aria-label="Игровой стол">
+    <div class="board" id="board">
+      <div class="top-row" id="topRow">
+        <button type="button" class="slot stock-slot" id="stockSlot" aria-label="Колода: открыть карту">
+          <span class="recycle" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M20 11a8 8 0 0 0-14.6-4.4L4 8"/>
+              <path d="M4 4v4h4"/>
+              <path d="M4 13a8 8 0 0 0 14.6 4.4L20 16"/>
+              <path d="M20 20v-4h-4"/>
+            </svg>
+            <span>Раздать</span>
+          </span>
+        </button>
+        <div class="slot waste-slot" id="wasteSlot" role="group" aria-label="Сброс"></div>
+        <div class="top-gap" aria-hidden="true"></div>
+        <div class="slot foundation-slot" data-drop="foundation" data-index="0" role="group" aria-label="База пик">
+          <svg class="slot-suit" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-suit-spades"></use></svg>
+        </div>
+        <div class="slot foundation-slot" data-drop="foundation" data-index="1" role="group" aria-label="База червей">
+          <svg class="slot-suit" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-suit-hearts"></use></svg>
+        </div>
+        <div class="slot foundation-slot" data-drop="foundation" data-index="2" role="group" aria-label="База бубён">
+          <svg class="slot-suit" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-suit-diamonds"></use></svg>
+        </div>
+        <div class="slot foundation-slot" data-drop="foundation" data-index="3" role="group" aria-label="База треф">
+          <svg class="slot-suit" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-suit-clubs"></use></svg>
+        </div>
+      </div>
+
+      <div class="tableau" id="tableau" aria-label="Игровые столбцы">
+        <div class="column" data-drop="tableau" data-index="0" role="group" aria-label="Столбец 1"></div>
+        <div class="column" data-drop="tableau" data-index="1" role="group" aria-label="Столбец 2"></div>
+        <div class="column" data-drop="tableau" data-index="2" role="group" aria-label="Столбец 3"></div>
+        <div class="column" data-drop="tableau" data-index="3" role="group" aria-label="Столбец 4"></div>
+        <div class="column" data-drop="tableau" data-index="4" role="group" aria-label="Столбец 5"></div>
+        <div class="column" data-drop="tableau" data-index="5" role="group" aria-label="Столбец 6"></div>
+        <div class="column" data-drop="tableau" data-index="6" role="group" aria-label="Столбец 7"></div>
+      </div>
+
+      <div class="cards-layer" id="cardsLayer"></div>
+    </div>
+  </section>
+
+  <footer class="hint" id="hint">
+    <span class="hint-mouse">Перетаскивайте карты</span><span class="hint-touch">Перетаскивайте карты пальцем</span><span class="dot">•</span><span class="hint-mouse">Двойной клик — на базу</span><span class="hint-touch">Двойное касание — на базу</span><span class="hint-extra"><span class="dot">•</span> <span class="hint-mouse">Клик по колоде — открыть карту</span><span class="hint-touch">Касание колоды — открыть карту</span></span>
+  </footer>
+</div>
+
+<div class="win-overlay" id="winOverlay" hidden>
+  <div class="confetti" id="confetti" aria-hidden="true"></div>
+  <div class="win-dialog" role="dialog" aria-modal="true" aria-labelledby="winTitle" aria-describedby="winText">
+    <div class="win-emblem" aria-hidden="true">
+      <svg viewBox="0 0 24 24"><use href="#i-suit-spades"></use></svg>
+    </div>
+    <p class="win-kicker">Победа</p>
+    <h2 id="winTitle">Пасьянс сложился!</h2>
+    <p id="winText">Все 52 карты на своих местах.<br>Понадобилось ходов: <strong id="winMoves">0</strong>.</p>
+    <div class="win-actions">
+      <button type="button" class="btn btn-gold" id="winNewBtn">Новая игра</button>
+      <button type="button" class="btn btn-ghost" id="winCloseBtn">Полюбоваться столом</button>
+    </div>
+  </div>
+</div>
+
+<div class="sr-only" id="liveRegion" aria-live="polite" aria-atomic="true"></div>
+
+<script>
+'use strict';
+
+/* ============================================================
+   Константы и вспомогательные функции
+   ============================================================ */
+const SUITS = ['spades', 'hearts', 'diamonds', 'clubs'];
+const RED_SUITS = new Set(['hearts', 'diamonds']);
+const SUIT_GENITIVE = { spades: 'пик', hearts: 'червей', diamonds: 'бубён', clubs: 'треф' };
+const RANK_NAMES = { 1: 'Туз', 11: 'Валет', 12: 'Дама', 13: 'Король' };
+
+/* Координаты «пипсов» в процентах от размеров карты (классические раскладки 2–10). */
+const PIP_LAYOUTS = {
+  2: [[50, 25], [50, 75]],
+  3: [[50, 25], [50, 50], [50, 75]],
+  4: [[29, 25], [71, 25], [29, 75], [71, 75]],
+  5: [[29, 25], [71, 25], [50, 50], [29, 75], [71, 75]],
+  6: [[29, 25], [71, 25], [29, 50], [71, 50], [29, 75], [71, 75]],
+  7: [[29, 25], [71, 25], [50, 37.5], [29, 50], [71, 50], [29, 75], [71, 75]],
+  8: [[29, 25], [71, 25], [50, 37.5], [29, 50], [71, 50], [50, 62.5], [29, 75], [71, 75]],
+  9: [[27, 25], [73, 25], [27, 41.7], [73, 41.7], [50, 50], [27, 58.3], [73, 58.3], [27, 75], [73, 75]],
+  10: [[28, 25], [72, 25], [50, 33.3], [28, 41.7], [72, 41.7], [28, 58.3], [72, 58.3], [50, 66.7], [28, 75], [72, 75]]
+};
+
+function clamp(value, min, max) { return Math.min(max, Math.max(min, value)); }
+function isRed(suit) { return RED_SUITS.has(suit); }
+function suitIndex(suit) { return SUITS.indexOf(suit); }
+function rankLabel(rank) {
+  if (rank === 1) return 'A';
+  if (rank === 11) return 'J';
+  if (rank === 12) return 'Q';
+  if (rank === 13) return 'K';
+  return String(rank);
+}
+function cardName(card) { return (RANK_NAMES[card.rank] || String(card.rank)) + ' ' + SUIT_GENITIVE[card.suit]; }
+function pluralCards(n) {
+  const mod10 = n % 10, mod100 = n % 100;
+  if (mod10 === 1 && mod100 !== 11) return 'карта';
+  if (mod10 >= 2 && mod10 <= 4 && (mod100 < 12 || mod100 > 14)) return 'карты';
+  return 'карт';
+}
+function randomInt(n) {
+  if (window.crypto && typeof window.crypto.getRandomValues === 'function') {
+    const limit = Math.floor(0x100000000 / n) * n;
+    const buf = new Uint32Array(1);
+    let value;
+    do { window.crypto.getRandomValues(buf); value = buf[0]; } while (value >= limit);
+    return value % n;
+  }
+  return Math.floor(Math.random() * n);
+}
+function suitSvg(suit, className) {
+  return '<svg class="' + (className || '') + '" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><use href="#i-suit-' + suit + '"></use></svg>';
+}
+
+/* ============================================================
+   DOM
+   ============================================================ */
+const boardEl = document.getElementById('board');
+const stageEl = document.getElementById('stage');
+const stockSlotEl = document.getElementById('stockSlot');
+const wasteSlotEl = document.getElementById('wasteSlot');
+const cardsLayerEl = document.getElementById('cardsLayer');
+const movesEl = document.getElementById('movesValue');
+const undoBtnEl = document.getElementById('undoBtn');
+const newBtnEl = document.getElementById('newBtn');
+const columnEls = Array.from(document.querySelectorAll('.column'));
+const foundationEls = Array.from(document.querySelectorAll('.foundation-slot'));
+const winOverlayEl = document.getElementById('winOverlay');
+const winMovesEl = document.getElementById('winMoves');
+const winNewBtnEl = document.getElementById('winNewBtn');
+const winCloseBtnEl = document.getElementById('winCloseBtn');
+const confettiEl = document.getElementById('confetti');
+const liveEl = document.getElementById('liveRegion');
+
+/* ============================================================
+   Состояние игры
+   ============================================================ */
+let state = null;              // { stock, waste, foundations[4], tableau[7], moves }
+let undoStack = [];            // снимки состояния до каждого хода
+let cardEls = new Map();       // id карты -> DOM-элемент (элементы живут весь круг)
+let layout = null;             // актуальные размеры стола
+let pendingPointer = null;     // указатель нажат на карте, но порог перетаскивания ещё не пройден
+let dragState = null;          // активное перетаскивание
+let suppressClicks = false;    // гасит синтетический click сразу после броска
+let winTimer = null;
+let lastFocusedBeforeWin = null;
+let resizeRaf = 0;
+
+/* ============================================================
+   Раздача и снимки
+   ============================================================ */
+function dealNewGame() {
+  const deck = [];
+  for (const suit of SUITS) {
+    for (let rank = 1; rank <= 13; rank++) {
+      deck.push({ id: suit + '-' + rank, suit, rank, faceUp: false });
+    }
+  }
+  for (let i = deck.length - 1; i > 0; i--) {
+    const j = randomInt(i + 1);
+    const tmp = deck[i]; deck[i] = deck[j]; deck[j] = tmp;
+  }
+
+  const stock = deck.slice();
+  const tableau = Array.from({ length: 7 }, () => []);
+  for (let col = 0; col < 7; col++) {
+    for (let row = 0; row <= col; row++) {
+      const card = stock.pop();
+      card.faceUp = (row === col);
+      tableau[col].push(card);
+    }
+  }
+  return { stock, waste: [], foundations: [[], [], [], []], tableau, moves: 0 };
+}
+
+function allCardsOf(s) {
+  return [].concat(
+    s.stock,
+    s.waste,
+    s.foundations[0], s.foundations[1], s.foundations[2], s.foundations[3],
+    s.tableau[0], s.tableau[1], s.tableau[2], s.tableau[3], s.tableau[4], s.tableau[5], s.tableau[6]
+  );
+}
+
+function saveHistory() {
+  undoStack.push(JSON.parse(JSON.stringify(state)));
+}
+
+function locateCard(cardId) {
+  for (let i = state.stock.length - 1; i >= 0; i--) {
+    if (state.stock[i].id === cardId) return { pile: 'stock', pileIndex: 0, index: i, card: state.stock[i] };
+  }
+  for (let i = state.waste.length - 1; i >= 0; i--) {
+    if (state.waste[i].id === cardId) return { pile: 'waste', pileIndex: 0, index: i, card: state.waste[i] };
+  }
+  for (let f = 0; f < 4; f++) {
+    const pile = state.foundations[f];
+    for (let i = pile.length - 1; i >= 0; i--) {
+      if (pile[i].id === cardId) return { pile: 'foundation', pileIndex: f, index: i, card: pile[i] };
+    }
+  }
+  for (let c = 0; c < 7; c++) {
+    const col = state.tableau[c];
+    for (let i = col.length - 1; i >= 0; i--) {
+      if (col[i].id === cardId) return { pile: 'tableau', pileIndex: c, index: i, card: col[i] };
+    }
+  }
+  return null;
+}
+
+function revealTop(col) {
+  if (col.length > 0 && !col[col.length - 1].faceUp) col[col.length - 1].faceUp = true;
+}
+
+function canPutOnFoundation(card, foundationIndex) {
+  if (!card || foundationIndex !== suitIndex(card.suit)) return false;
+  const pile = state.foundations[foundationIndex];
+  if (!pile) return false;
+  if (pile.length === 0) return card.rank === 1;
+  return pile[pile.length - 1].rank === card.rank - 1;
+}
+
+/* ============================================================
+   Разметка карты
+   ============================================================ */
+function centerMarkup(card) {
+  if (card.rank === 1) {
+    return '<div class="pips ace"><span class="pip" style="left:50%;top:50%">' + suitSvg(card.suit) + '</span></div>';
+  }
+  if (card.rank >= 11) {
+    return '<div class="court">' +
+      suitSvg(card.suit, 'court-pip') +
+      '<span class="court-letter">' + rankLabel(card.rank) + '</span>' +
+      suitSvg(card.suit, 'court-pip') +
+      '</div>';
+  }
+  const positions = PIP_LAYOUTS[card.rank];
+  const pips = positions.map(function (pos) {
+    const flipped = pos[1] > 50 ? ' flip' : '';
+    return '<span class="pip' + flipped + '" style="left:' + pos[0] + '%;top:' + pos[1] + '%">' + suitSvg(card.suit) + '</span>';
+  }).join('');
+  return '<div class="pips">' + pips + '</div>';
+}
+
+function createCardElement(card) {
+  const el = document.createElement('div');
+  const colorClass = isRed(card.suit) ? 'red' : 'black';
+  el.className = 'card ' + colorClass;
+  el.dataset.cardId = card.id;
+  el.dataset.suit = card.suit;
+  el.dataset.rank = String(card.rank);
+  el.setAttribute('role', 'img');
+  el.setAttribute('aria-label', cardName(card));
+
+  const corner = '<span class="corner-rank">' + rankLabel(card.rank) + '</span>' + suitSvg(card.suit, 'corner-suit');
+
+  el.innerHTML =
+    '<div class="card-inner">' +
+      '<div class="card-face">' +
+        '<span class="corner corner-tl">' + corner + '</span>' +
+        centerMarkup(card) +
+        '<span class="corner corner-br">' + corner + '</span>' +
+      '</div>' +
+      '<div class="card-back" aria-hidden="true">' +
+        '<div class="back-frame">' +
+          '<svg class="back-emblem" viewBox="0 0 48 48" aria-hidden="true" focusable="false">' +
+            '<path d="M24 3.5 29 19l15.5 5L29 29 24 44.5 19 29 4.5 24 19 19Z" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/>' +
+            '<path d="M24 11.5l3.2 9.3 9.3 3.2-9.3 3.2L24 36.5l-3.2-9.3L11.5 24l9.3-3.2Z" fill="currentColor"/>' +
+            '<circle cx="24" cy="24" r="2.3" fill="#14324d"/>' +
+          '</svg>' +
+        '</div>' +
+      '</div>' +
+    '</div>';
+  return el;
+}
+
+/* ============================================================
+   Расчёт размеров стола
+   ============================================================ */
+function measureBoard() {
+  const cs = getComputedStyle(stageEl);
+  const padX = parseFloat(cs.paddingLeft) + parseFloat(cs.paddingRight);
+  const padY = parseFloat(cs.paddingTop) + parseFloat(cs.paddingBottom);
+  const availW = Math.max(120, stageEl.clientWidth - padX);
+  const availH = Math.max(160, stageEl.clientHeight - padY);
+
+  const gap = Math.round(clamp(availW * 0.0125, 6, 20) * 100) / 100;
+  const aspect = 1.42;
+  let cw = 120;
+  // Подбираем ширину карты так, чтобы стартовая раскладка (7 карт в столбце) помещалась по высоте.
+  // 3.77 = 2 * 1.42 (два ряда карт) + 6 * 0.155 (шесть стопок рубашками вниз).
+  for (let attempt = 0; attempt < 4; attempt++) {
+    const gapYGuess = clamp(cw * 0.16, 10, 24);
+    const cwByWidth = (availW - 6 * gap) / 7;
+    const cwByHeight = (availH - gapYGuess) / (2 * aspect + 6 * 0.155);
+    cw = Math.min(148, cwByWidth, cwByHeight);
+  }
+  // Минимум 38 px позволяет целиком разместить 7 столбцов даже на экранах шириной 320 px.
+  cw = Math.max(38, Math.floor(cw * 2) / 2);
+
+  const ch = Math.round(cw * aspect * 100) / 100;
+  const gapY = Math.round(clamp(cw * 0.16, 10, 24) * 100) / 100;
+  const boardW = Math.round((7 * cw + 6 * gap) * 100) / 100;
+  const minBoardH = Math.ceil(2 * ch + gapY + 6 * cw * 0.155);
+  const boardH = Math.round(Math.max(availH, minBoardH) * 100) / 100;
+
+  layout = {
+    cw: cw,
+    ch: ch,
+    gap: gap,
+    gapY: gapY,
+    boardW: boardW,
+    boardH: boardH,
+    colX: Array.from({ length: 7 }, function (_, i) { return i * (cw + gap); }),
+    tableauTop: ch + gapY,
+    tableauH: boardH - ch - gapY
+  };
+
+  boardEl.style.width = boardW + 'px';
+  boardEl.style.height = boardH + 'px';
+  boardEl.style.setProperty('--cw', cw + 'px');
+  boardEl.style.setProperty('--ch', ch + 'px');
+  boardEl.style.setProperty('--gap', gap + 'px');
+  boardEl.style.setProperty('--gap-y', gapY + 'px');
+  boardEl.style.setProperty('--tableau-h', layout.tableauH + 'px');
+}
+
+/* ============================================================
+   Отрисовка / синхронизация DOM с состоянием
+   ============================================================ */
+function sync() {
+  if (!state || !layout) return;
+  const L = layout;
+  const fanStep = L.cw * 0.29;
+  const baseUpOffset = L.cw * 0.275;
+  const baseDownOffset = L.cw * 0.155;
+
+  function place(card, pile, pileIndex, index, x, y, z, up, interactive, cornerMode) {
+    const el = cardEls.get(card.id);
+    if (!el) return;
+    el.style.setProperty('--x', x.toFixed(2) + 'px');
+    el.style.setProperty('--y', y.toFixed(2) + 'px');
+    el.style.setProperty('--dx', '0px');
+    el.style.setProperty('--dy', '0px');
+    el.style.zIndex = String(z);
+    el.classList.toggle('is-up', !!up);
+    el.classList.toggle('is-interactive', !!interactive);
+    el.classList.toggle('is-compact', cornerMode === 'compact');
+    el.classList.toggle('is-tight', cornerMode === 'tight');
+    el.classList.remove('drop-target');
+    el.dataset.pile = pile;
+    el.dataset.pileIndex = String(pileIndex);
+    el.dataset.cardIndex = String(index);
+  }
+
+  /* Колода: стопка рубашками вверх, верхняя карта интерактивна (клик = открыть). */
+  const stockCount = state.stock.length;
+  for (let i = 0; i < stockCount; i++) {
+    const card = state.stock[i];
+    const depth = stockCount - 1 - i;
+    const offset = Math.min(depth, 5) * 0.9;
+    place(card, 'stock', 0, i, L.colX[0] + offset, offset, 10 + i, false, depth === 0);
+  }
+
+  /* Сброс: веером до трёх последних карт, перетаскивать можно только верхнюю. */
+  const wasteCount = state.waste.length;
+  const visibleWaste = Math.min(wasteCount, 3);
+  for (let i = 0; i < wasteCount; i++) {
+    const card = state.waste[i];
+    const depth = wasteCount - 1 - i;
+    const fanIndex = depth < visibleWaste ? (visibleWaste - 1 - depth) : 0;
+    place(card, 'waste', 0, i, L.colX[1] + fanIndex * fanStep, 0, 60 + i, true, depth === 0);
+  }
+
+  /* Базы: четыре стопки, по одной на масть. */
+  for (let f = 0; f < 4; f++) {
+    const pile = state.foundations[f];
+    for (let i = 0; i < pile.length; i++) {
+      place(pile[i], 'foundation', f, i, L.colX[3 + f], 0, 100 + i, true, i === pile.length - 1);
+    }
+  }
+
+  /* Игровые столбцы: если карт много, шаг сжатия уменьшается, чтобы столбец помещался. */
+  const availableForGaps = Math.max(0, L.tableauH - L.ch);
+  for (let c = 0; c < 7; c++) {
+    const col = state.tableau[c];
+    const n = col.length;
+    let totalGaps = 0;
+    for (let k = 0; k < n - 1; k++) {
+      totalGaps += col[k].faceUp ? baseUpOffset : baseDownOffset;
+    }
+    const scale = (totalGaps > availableForGaps && totalGaps > 0) ? (availableForGaps / totalGaps) : 1;
+    let y = L.tableauTop;
+    for (let k = 0; k < n; k++) {
+      const card = col[k];
+      let cornerMode = null;
+      if (k < n - 1 && card.faceUp) {
+        // Насколько следующая карта перекрывает эту; если сильно — используем компактный индекс.
+        const visibleRatio = (baseUpOffset * scale) / L.cw;
+        if (visibleRatio < 0.155) cornerMode = 'tight';
+        else if (visibleRatio < 0.245) cornerMode = 'compact';
+      }
+      place(card, 'tableau', c, k, L.colX[c], y, 200 + c * 40 + k, card.faceUp, card.faceUp, cornerMode);
+      if (k < n - 1) y += (card.faceUp ? baseUpOffset : baseDownOffset) * scale;
+    }
+  }
+
+  /* Интерфейс */
+  movesEl.textContent = String(state.moves);
+  undoBtnEl.disabled = undoStack.length === 0;
+  undoBtnEl.title = undoStack.length ? 'Отменить последний ход (Ctrl+Z)' : 'Отменять пока нечего';
+
+  const stockEmpty = stockCount === 0;
+  const noRedeal = stockEmpty && wasteCount === 0;
+  boardEl.classList.toggle('stock-empty', stockEmpty);
+  boardEl.classList.toggle('no-redeal', noRedeal);
+  stockSlotEl.disabled = noRedeal;
+  if (stockCount > 0) {
+    stockSlotEl.setAttribute('aria-label', 'Колода, карт: ' + stockCount + '. Открыть следующую карту');
+  } else if (wasteCount > 0) {
+    stockSlotEl.setAttribute('aria-label', 'Колода пуста. Перевернуть сброс обратно в колоду');
+  } else {
+    stockSlotEl.setAttribute('aria-label', 'Колода пуста');
+  }
+  wasteSlotEl.setAttribute('aria-label', wasteCount > 0 ? 'Сброс, карт: ' + wasteCount : 'Сброс пуст');
+
+  boardEl.dataset.moves = String(state.moves);
+  boardEl.dataset.stock = String(stockCount);
+  boardEl.dataset.waste = String(wasteCount);
+  boardEl.dataset.foundation = String(
+    state.foundations[0].length + state.foundations[1].length + state.foundations[2].length + state.foundations[3].length
+  );
+}
+
+function announce(text) {
+  if (liveEl) liveEl.textContent = text;
+}
+
+/* ============================================================
+   Новая игра, отмена хода, победа
+   ============================================================ */
+function newGame() {
+  cancelDrag();
+  if (winTimer) { clearTimeout(winTimer); winTimer = null; }
+  hideWinOverlay(false);
+
+  state = dealNewGame();
+  undoStack = [];
+  cardEls = new Map();
+
+  cardsLayerEl.classList.add('no-anim');
+  cardsLayerEl.replaceChildren();
+
+  const cards = allCardsOf(state);
+  for (const card of cards) {
+    const el = createCardElement(card);
+    cardEls.set(card.id, el);
+    cardsLayerEl.appendChild(el);
+  }
+
+  measureBoard();
+  sync();
+
+  // Даём браузеру зафиксировать стартовые позиции без анимации, затем включаем переходы.
+  requestAnimationFrame(function () {
+    requestAnimationFrame(function () {
+      cardsLayerEl.classList.remove('no-anim');
+    });
+  });
+
+  announce('Новая игра. Ходов: 0.');
+}
+
+function undoMove() {
+  if (undoStack.length === 0) return;
+  cancelDrag();
+  if (winTimer) { clearTimeout(winTimer); winTimer = null; }
+  hideWinOverlay(false);
+
+  state = undoStack.pop();
+  sync();
+  announce('Ход отменён. Ходов: ' + state.moves + '.');
+}
+
+function isWon() {
+  return state.foundations.every(function (pile) { return pile.length === 13; });
+}
+
+function checkWin() {
+  if (!isWon()) return;
+  if (winTimer) clearTimeout(winTimer);
+  winTimer = setTimeout(function () {
+    winTimer = null;
+    if (isWon()) showWinOverlay();
+  }, 420);
+}
+
+function showWinOverlay() {
+  winMovesEl.textContent = String(state.moves);
+  lastFocusedBeforeWin = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+  winOverlayEl.hidden = false;
+  announce('Победа! Пасьянс сложился за ' + state.moves + ' ходов.');
+  requestAnimationFrame(function () {
+    if (!winOverlayEl.hidden) winNewBtnEl.focus({ preventScroll: true });
+  });
+}
+
+function hideWinOverlay(restoreFocus) {
+  if (winOverlayEl.hidden) return;
+  winOverlayEl.hidden = true;
+  if (restoreFocus) {
+    let target = lastFocusedBeforeWin;
+    if (!target || target === document.body || !document.contains(target)) target = newBtnEl;
+    target.focus({ preventScroll: true });
+  }
+  lastFocusedBeforeWin = null;
+}
+
+/* ============================================================
+   Действия: колода, база, перекладывание
+   ============================================================ */
+function drawFromStock() {
+  if (!state) return;
+  const hasStock = state.stock.length > 0;
+  if (!hasStock && state.waste.length === 0) return;
+
+  saveHistory();
+
+  if (hasStock) {
+    const card = state.stock.pop();
+    card.faceUp = true;
+    state.waste.push(card);
+  } else {
+    // Возвращаем сброс в колоду в исходном порядке: первая открытая карта снова станет верхней.
+    const pile = state.waste.reverse();
+    state.waste = [];
+    for (const card of pile) card.faceUp = false;
+    state.stock = pile;
+  }
+  state.moves += 1;
+  sync();
+  announce(hasStock ? 'Открыта карта. Ходов: ' + state.moves + '.' : 'Сброс перевёрнут в колоду. Ходов: ' + state.moves + '.');
+  checkWin();
+}
+
+function tryMoveToFoundation(cardId) {
+  const loc = locateCard(cardId);
+  if (!loc || !loc.card.faceUp) return false;
+  if (loc.pile !== 'waste' && loc.pile !== 'tableau') return false;
+  if (loc.pile === 'waste' && loc.index !== state.waste.length - 1) return false;
+  if (loc.pile === 'tableau' && loc.index !== state.tableau[loc.pileIndex].length - 1) return false;
+
+  const foundationIndex = suitIndex(loc.card.suit);
+  if (!canPutOnFoundation(loc.card, foundationIndex)) return false;
+
+  saveHistory();
+
+  if (loc.pile === 'waste') {
+    state.waste.pop();
+  } else {
+    const col = state.tableau[loc.pileIndex];
+    col.pop();
+    revealTop(col);
+  }
+  state.foundations[foundationIndex].push(loc.card);
+  state.moves += 1;
+  sync();
+  announce(cardName(loc.card) + ' — на базу. Ходов: ' + state.moves + '.');
+  checkWin();
+  return true;
+}
+
+function canDrop(d, target) {
+  if (!target || !d || d.cards.length === 0) return false;
+  const card = d.cards[0];
+
+  if (target.type === 'foundation') {
+    if (d.cards.length !== 1) return false;
+    if (d.source.pile === 'foundation') return false;
+    return canPutOnFoundation(card, target.index);
+  }
+
+  if (target.type === 'tableau') {
+    if (target.index < 0 || target.index > 6) return false;
+    if (d.source.pile === 'tableau' && d.source.pileIndex === target.index) return false;
+    const col = state.tableau[target.index];
+    if (col.length === 0) return card.rank === 13;
+    const top = col[col.length - 1];
+    return top.faceUp && top.rank === card.rank + 1 && isRed(top.suit) !== isRed(card.suit);
+  }
+  return false;
+}
+
+function applyDrop(cards, source, target) {
+  saveHistory();
+
+  if (source.pile === 'tableau') {
+    const from = state.tableau[source.pileIndex];
+    const moved = from.splice(source.index);
+    if (target.type === 'foundation') {
+      state.foundations[target.index].push(moved[0]);
+    } else {
+      state.tableau[target.index].push.apply(state.tableau[target.index], moved);
+    }
+    revealTop(from);
+  } else if (source.pile === 'waste') {
+    const card = state.waste.pop();
+    if (target.type === 'foundation') state.foundations[target.index].push(card);
+    else state.tableau[target.index].push(card);
+  } else if (source.pile === 'foundation') {
+    const card = state.foundations[source.pileIndex].pop();
+    state.tableau[target.index].push(card);
+  }
+
+  state.moves += 1;
+  sync();
+
+  const extra = cards.length > 1 ? ' и ещё ' + (cards.length - 1) + ' ' + pluralCards(cards.length - 1) : '';
+  const dest = target.type === 'foundation' ? 'на базу' : 'в игровой столбец';
+  announce(cardName(cards[0]) + extra + ' — ' + dest + '. Ходов: ' + state.moves + '.');
+  checkWin();
+}
+
+/* ============================================================
+   Перетаскивание (Pointer Events)
+   ============================================================ */
+function canStartDrag(loc) {
+  if (!loc) return false;
+  if (loc.pile === 'waste') return loc.index === state.waste.length - 1;
+  if (loc.pile === 'foundation') return loc.index === state.foundations[loc.pileIndex].length - 1;
+  if (loc.pile === 'tableau') return loc.card.faceUp;
+  return false;
+}
+
+function addDragListeners() {
+  window.addEventListener('pointermove', onPointerMove, { passive: false });
+  window.addEventListener('pointerup', onPointerUp);
+  window.addEventListener('pointercancel', onPointerCancel);
+  window.addEventListener('blur', onWindowBlur);
+}
+
+function removeDragListeners() {
+  window.removeEventListener('pointermove', onPointerMove);
+  window.removeEventListener('pointerup', onPointerUp);
+  window.removeEventListener('pointercancel', onPointerCancel);
+  window.removeEventListener('blur', onWindowBlur);
+}
+
+function suppressNextClick() {
+  suppressClicks = true;
+  setTimeout(function () { suppressClicks = false; }, 0);
+}
+
+function onPointerDown(e) {
+  if (pendingPointer || dragState) return;
+  if (e.pointerType === 'mouse' && e.button !== 0) return;
+
+  const targetEl = e.target instanceof Element ? e.target.closest('.card') : null;
+  if (!targetEl) return;
+
+  const cardId = targetEl.dataset.cardId;
+  const loc = locateCard(cardId);
+  if (!loc || loc.pile === 'stock' || !canStartDrag(loc)) return;
+
+  pendingPointer = {
+    pointerId: e.pointerId,
+    cardId: cardId,
+    startX: e.clientX,
+    startY: e.clientY,
+    pointerType: e.pointerType
+  };
+  addDragListeners();
+  if (e.pointerType !== 'mouse') e.preventDefault();
+}
+
+function activateDrag(e) {
+  const p = pendingPointer;
+  if (!p) return false;
+  const loc = locateCard(p.cardId);
+  if (!loc || loc.pile === 'stock' || !canStartDrag(loc)) return false;
+
+  let cards, source;
+  if (loc.pile === 'tableau') {
+    cards = state.tableau[loc.pileIndex].slice(loc.index);
+    source = { pile: 'tableau', pileIndex: loc.pileIndex, index: loc.index };
+  } else if (loc.pile === 'foundation') {
+    cards = [loc.card];
+    source = { pile: 'foundation', pileIndex: loc.pileIndex, index: loc.index };
+  } else {
+    cards = [loc.card];
+    source = { pile: 'waste', pileIndex: 0, index: loc.index };
+  }
+
+  const els = cards.map(function (card) { return cardEls.get(card.id); });
+  if (els.some(function (el) { return !el; })) return false;
+
+  dragState = {
+    pointerId: p.pointerId,
+    cards: cards,
+    els: els,
+    source: source,
+    startX: p.startX,
+    startY: p.startY,
+    target: null,
+    valid: false,
+    hlEl: null,
+    hlCard: null
+  };
+  pendingPointer = null;
+
+  els.forEach(function (el, index) {
+    el.classList.add('is-dragging');
+    el.style.zIndex = String(1000 + index);
+  });
+  boardEl.classList.add('is-dragging');
+  document.body.classList.add('is-dragging');
+  return true;
+}
+
+function onPointerMove(e) {
+  if (pendingPointer && !dragState) {
+    if (e.pointerId !== pendingPointer.pointerId) return;
+    const dx0 = e.clientX - pendingPointer.startX;
+    const dy0 = e.clientY - pendingPointer.startY;
+    const threshold = pendingPointer.pointerType === 'mouse' ? 5 : 8;
+    if (dx0 * dx0 + dy0 * dy0 < threshold * threshold) return;
+    if (!activateDrag(e)) {
+      pendingPointer = null;
+      removeDragListeners();
+      return;
+    }
+  }
+
+  if (!dragState || e.pointerId !== dragState.pointerId) return;
+  e.preventDefault();
+
+  const dx = e.clientX - dragState.startX;
+  const dy = e.clientY - dragState.startY;
+  for (const el of dragState.els) {
+    el.style.setProperty('--dx', dx.toFixed(2) + 'px');
+    el.style.setProperty('--dy', dy.toFixed(2) + 'px');
+  }
+  updateDropHighlight(e.clientX, e.clientY);
+}
+
+function onPointerUp(e) {
+  if (pendingPointer && e.pointerId === pendingPointer.pointerId) {
+    // Короткий клик без движения: просто отпускаем карту, click/dblclick обработаются отдельно.
+    pendingPointer = null;
+    removeDragListeners();
+    return;
+  }
+  if (dragState && e.pointerId === dragState.pointerId) {
+    finishDrag(e.clientX, e.clientY);
+  }
+}
+
+function onPointerCancel(e) {
+  if (pendingPointer && e.pointerId === pendingPointer.pointerId && !dragState) {
+    pendingPointer = null;
+    removeDragListeners();
+    return;
+  }
+  if (dragState && e.pointerId === dragState.pointerId) {
+    suppressNextClick();
+    cancelDrag();
+  }
+}
+
+function onWindowBlur() {
+  if (dragState) suppressNextClick();
+  cancelDrag();
+  pendingPointer = null;
+}
+
+function getDropTarget(x, y) {
+  const rect = boardEl.getBoundingClientRect();
+  if (x < rect.left - 18 || x > rect.right + 18 || y < rect.top - 18 || y > rect.bottom + 18) return null;
+
+  // Во время перетаскивания у карт отключён pointer-events, поэтому elementFromPoint
+  // возвращает ячейку стола под курсором.
+  const under = document.elementFromPoint(x, y);
+  if (under) {
+    const zone = under.closest ? under.closest('[data-drop]') : null;
+    if (zone) {
+      const type = zone.dataset.drop;
+      if (type === 'foundation' || type === 'tableau') {
+        return { type: type, index: Number(zone.dataset.index), el: zone };
+      }
+    }
+  }
+
+  // Небольшая «магнитная» зона в промежутках между столбцами и базами.
+  const relX = x - rect.left;
+  const relY = y - rect.top;
+  if (relY >= layout.tableauTop - layout.gap / 2 && relY <= layout.boardH + 8) {
+    for (let i = 0; i < 7; i++) {
+      const left = layout.colX[i] - layout.gap / 2;
+      const right = left + layout.cw + layout.gap;
+      if (relX >= left && relX < right) return { type: 'tableau', index: i, el: columnEls[i] };
+    }
+  }
+  if (relY >= -layout.gap / 2 && relY <= layout.ch + layout.gap / 2) {
+    for (let i = 0; i < 4; i++) {
+      const left = layout.colX[3 + i] - layout.gap / 2;
+      const right = left + layout.cw + layout.gap;
+      if (relX >= left && relX < right) return { type: 'foundation', index: i, el: foundationEls[i] };
+    }
+  }
+  return null;
+}
+
+function clearDropHighlight(d) {
+  if (!d) return;
+  if (d.hlEl) {
+    d.hlEl.classList.remove('drop-ok', 'drop-bad');
+    d.hlEl = null;
+  }
+  if (d.hlCard) {
+    d.hlCard.classList.remove('drop-target');
+    d.hlCard = null;
+  }
+}
+
+function updateDropHighlight(x, y) {
+  if (!dragState) return;
+  const target = getDropTarget(x, y);
+  const prev = dragState.target;
+  const same = (!prev && !target) || (prev && target && prev.type === target.type && prev.index === target.index);
+  if (same) return;
+
+  clearDropHighlight(dragState);
+  dragState.target = target;
+  dragState.valid = target ? canDrop(dragState, target) : false;
+  if (!target) return;
+
+  const cls = dragState.valid ? 'drop-ok' : 'drop-bad';
+  target.el.classList.add(cls);
+  dragState.hlEl = target.el;
+
+  if (dragState.valid) {
+    let topEl = null;
+    if (target.type === 'tableau') {
+      const col = state.tableau[target.index];
+      if (col.length) topEl = cardEls.get(col[col.length - 1].id);
+    } else {
+      const pile = state.foundations[target.index];
+      if (pile.length) topEl = cardEls.get(pile[pile.length - 1].id);
+    }
+    if (topEl) {
+      topEl.classList.add('drop-target');
+      dragState.hlCard = topEl;
+    }
+  }
+}
+
+function finishDrag(x, y) {
+  const d = dragState;
+  if (!d) return;
+
+  const target = getDropTarget(x, y);
+  const valid = !!target && canDrop(d, target);
+  const cards = d.cards;
+  const source = d.source;
+
+  removeDragListeners();
+  pendingPointer = null;
+  dragState = null;
+  suppressNextClick();
+
+  boardEl.classList.remove('is-dragging');
+  document.body.classList.remove('is-dragging');
+  clearDropHighlight(d);
+  for (const el of d.els) el.classList.remove('is-dragging');
+
+  if (valid) {
+    applyDrop(cards, source, target);
+  } else {
+    // Возвращаем карты на место (sync заодно сбросит смещение и z-index).
+    sync();
+  }
+}
+
+function cancelDrag() {
+  removeDragListeners();
+  pendingPointer = null;
+  if (!dragState) return;
+
+  const d = dragState;
+  dragState = null;
+  boardEl.classList.remove('is-dragging');
+  document.body.classList.remove('is-dragging');
+  clearDropHighlight(d);
+  for (const el of d.els) el.classList.remove('is-dragging');
+  if (state && cardEls.size) sync();
+}
+
+/* ============================================================
+   Клики, двойные клики, клавиатура
+   ============================================================ */
+function onStockClick() {
+  if (suppressClicks) return;
+  drawFromStock();
+}
+
+function onLayerClick(e) {
+  if (suppressClicks) return;
+  const cardEl = e.target instanceof Element ? e.target.closest('.card') : null;
+  if (!cardEl) return;
+  const loc = locateCard(cardEl.dataset.cardId);
+  if (loc && loc.pile === 'stock') drawFromStock();
+}
+
+function onLayerDoubleClick(e) {
+  if (suppressClicks) return;
+  const cardEl = e.target instanceof Element ? e.target.closest('.card') : null;
+  if (!cardEl) return;
+  tryMoveToFoundation(cardEl.dataset.cardId);
+}
+
+function onKeyDown(e) {
+  if (!winOverlayEl.hidden) {
+    if (e.key === 'Escape') {
+      e.preventDefault();
+      hideWinOverlay(true);
+      return;
+    }
+    if (e.key === 'Tab') {
+      const items = [winNewBtnEl, winCloseBtnEl];
+      const idx = items.indexOf(document.activeElement);
+      let next;
+      if (e.shiftKey) next = idx <= 0 ? items.length - 1 : idx - 1;
+      else next = (idx === -1 || idx === items.length - 1) ? 0 : idx + 1;
+      e.preventDefault();
+      items[next].focus();
+    }
+    return;
+  }
+
+  // Ctrl+Z / Cmd+Z — отменить ход (работает в любой раскладке).
+  if ((e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey && (e.code === 'KeyZ' || String(e.key).toLowerCase() === 'z' || String(e.key).toLowerCase() === 'я')) {
+    e.preventDefault();
+    undoMove();
+  }
+}
+
+/* ============================================================
+   Ресайз и конфетти
+   ============================================================ */
+function scheduleResize() {
+  if (resizeRaf) return;
+  resizeRaf = requestAnimationFrame(function () {
+    resizeRaf = 0;
+    if (!state) return;
+    if (dragState) suppressNextClick();
+    if (dragState || pendingPointer) cancelDrag();
+    measureBoard();
+    sync();
+  });
+}
+
+function buildConfetti() {
+  const colors = ['#f7d98c', '#fff3d1', '#e6b65a', '#a9dfb9', '#f0a08f', '#f4c7d4'];
+  const frag = document.createDocumentFragment();
+  for (let i = 0; i < 24; i++) {
+    const piece = document.createElement('i');
+    piece.style.setProperty('--x', (3 + Math.random() * 94).toFixed(1) + '%');
+    piece.style.setProperty('--delay', (-Math.random() * 4).toFixed(2) + 's');
+    piece.style.setProperty('--dur', (3.2 + Math.random() * 2.8).toFixed(2) + 's');
+    piece.style.setProperty('--drift', (-90 + Math.random() * 180).toFixed(0) + 'px');
+    piece.style.setProperty('--spin', (360 + Math.random() * 900).toFixed(0) + 'deg');
+    piece.style.setProperty('--c', colors[i % colors.length]);
+    piece.style.width = (5 + Math.random() * 5).toFixed(1) + 'px';
+    piece.style.height = (8 + Math.random() * 7).toFixed(1) + 'px';
+    frag.appendChild(piece);
+  }
+  confettiEl.appendChild(frag);
+}
+
+/* ============================================================
+   Запуск
+   ============================================================ */
+function init() {
+  buildConfetti();
+
+  newBtnEl.addEventListener('click', function () {
+    newGame();
+    newBtnEl.focus({ preventScroll: true });
+  });
+  undoBtnEl.addEventListener('click', undoMove);
+
+  stockSlotEl.addEventListener('click', onStockClick);
+  cardsLayerEl.addEventListener('pointerdown', onPointerDown);
+  cardsLayerEl.addEventListener('click', onLayerClick);
+  cardsLayerEl.addEventListener('dblclick', onLayerDoubleClick);
+  boardEl.addEventListener('contextmenu', function (e) { e.preventDefault(); });
+
+  winNewBtnEl.addEventListener('click', function () {
+    newGame();
+    newBtnEl.focus({ preventScroll: true });
+  });
+  winCloseBtnEl.addEventListener('click', function () {
+    hideWinOverlay(true);
+  });
+
+  window.addEventListener('keydown', onKeyDown);
+  window.addEventListener('resize', scheduleResize);
+  if (typeof ResizeObserver !== 'undefined') {
+    new ResizeObserver(scheduleResize).observe(stageEl);
+  }
+
+  newGame();
+}
+
+init();
+</script>
+</body>
+</html>
