@@ -7,6 +7,8 @@
 <meta name="description" content="Пасьянс Косынка — классическая игра в одном файле. Перетаскивайте карты мышью или пальцем, отменяйте ходы и играйте офлайн прямо в браузере.">
 <title>Пасьянс Косынка — играть онлайн</title>
 <link rel="canonical" href="https://ryancoleman3.github.io/solitaire/">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icon-512.png">
 <meta property="og:type" content="website">
 <meta property="og:title" content="Пасьянс Косынка — играть онлайн">
 <meta property="og:description" content="Классический пасьянс «Косынка» в браузере: перетаскивайте карты, отменяйте ходы, играйте офлайн.">
@@ -853,6 +855,8 @@ body.is-dragging { cursor: grabbing; }
   text-shadow: 0 1px 2px rgba(0, 0, 0, .3);
 }
 .hint .dot { margin: 0 .55em; opacity: .5; }
+/* Пока показана плашка онбординга/обучения, нижняя строка подсказок не дублирует её. */
+html.has-coach .hint { display: none; }
 .hint-touch { display: none; }
 @media (hover: none) and (pointer: coarse) {
   .hint-mouse { display: none; }
@@ -1127,6 +1131,40 @@ body.is-dragging { cursor: grabbing; }
 }
 .score-rule b { color: #f6d889; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .score-rule b.neg { color: #f5a69b; }
+#rulesOverlay .modal-dialog { width: min(560px, 100%); }
+.rules-content {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.rules-section {
+  padding: 11px 13px;
+  border-radius: 13px;
+  background: rgba(5, 27, 19, .42);
+  border: 1px solid rgba(242, 213, 148, .16);
+}
+.rules-section h3 {
+  margin: 0 0 5px;
+  color: #ffe8ad;
+  font-size: 14.5px;
+  font-weight: 700;
+}
+.rules-section p {
+  margin: 0;
+  color: rgba(247, 240, 223, .86);
+  font-size: 13.5px;
+  line-height: 1.5;
+}
+.rules-section p + p { margin-top: 5px; }
+.rules-section strong { color: #ffe39a; }
+.rules-section ul {
+  margin: 0;
+  padding-left: 18px;
+  color: rgba(247, 240, 223, .86);
+  font-size: 13.5px;
+  line-height: 1.5;
+}
+.rules-section li + li { margin-top: 3px; }
 .guide-dots {
   display: flex;
   justify-content: center;
@@ -1307,6 +1345,10 @@ body.is-dragging { cursor: grabbing; }
   #undoBtn .btn-label { display: none; }
   #undoBtn { min-width: 42px; padding: 0 11px; }
 }
+@media (max-width: 1360px) {
+  .btn-rules .btn-label { display: none; }
+  #rulesBtn { min-width: 42px; padding: 0 11px; }
+}
 @media (max-width: 820px) {
   .topbar { padding: 8px 12px 9px; }
   .topbar-inner {
@@ -1349,10 +1391,11 @@ body.is-dragging { cursor: grabbing; }
     justify-self: end;
   }
   .btn { height: 38px; padding: 0 10px; font-size: 13px; }
-  #undoBtn, #hintBtn, #statsBtn, #helpBtn, #soundBtn { min-width: 38px; padding: 0 9px; }
+  #undoBtn, #hintBtn, #statsBtn, #rulesBtn, #helpBtn, #soundBtn { min-width: 38px; padding: 0 9px; }
   #undoBtn .btn-label,
   #hintBtn .btn-label,
   #statsBtn .btn-label,
+  #rulesBtn .btn-label,
   #helpBtn .btn-label,
   #soundBtn .sound-label { display: none; }
   #newBtn { padding: 0 12px; }
@@ -1386,9 +1429,18 @@ body.is-dragging { cursor: grabbing; }
   .hud-item strong { font-size: 13px; }
   .btn { height: 36px; border-radius: 10px; font-size: 12px; }
   .btn svg { width: 15px; height: 15px; }
-  #undoBtn, #hintBtn, #statsBtn, #helpBtn, #soundBtn { min-width: 34px; padding: 0 7px; }
+  #undoBtn, #hintBtn, #statsBtn, #rulesBtn, #helpBtn, #soundBtn { min-width: 34px; padding: 0 7px; }
   #newBtn { padding: 0 9px; gap: 5px; }
   #newBtn svg { display: none; }
+}
+@media (max-width: 399px) {
+  /* На узких экранах карты не мельче 44 px: доска шире экрана и прокручивается по горизонтали. */
+  .stage {
+    overflow-x: auto;
+    overflow-y: auto;
+    -webkit-overflow-scrolling: touch;
+    overscroll-behavior-x: contain;
+  }
 }
 @media (max-height: 620px) {
   .hint { display: none; }
@@ -1498,6 +1550,15 @@ body.is-dragging { cursor: grabbing; }
               <path d="M18 2H6v7a6 6 0 0 0 12 0V2Z"/>
             </svg>
             <span class="btn-label">Рекорды</span>
+          </button>
+          <button type="button" class="btn btn-ghost btn-icon btn-rules" id="rulesBtn" aria-label="Правила игры" title="Правила игры">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/>
+              <path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2Z"/>
+              <path d="M8 7h8"/>
+              <path d="M8 11h6"/>
+            </svg>
+            <span class="btn-label">Правила</span>
           </button>
           <button type="button" class="btn btn-ghost btn-icon" id="helpBtn" aria-label="Обучение и правила" title="Обучение и правила игры">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -1722,6 +1783,65 @@ body.is-dragging { cursor: grabbing; }
   </div>
 </div>
 
+<!-- Окно текстовых правил -->
+<div class="modal-overlay" id="rulesOverlay" hidden>
+  <div class="modal-dialog" role="dialog" aria-modal="true" aria-labelledby="rulesTitle">
+    <button type="button" class="btn-close-x modal-close" id="rulesCloseX" aria-label="Закрыть правила">×</button>
+    <div class="modal-head">
+      <p class="win-kicker">Справка</p>
+      <h2 class="modal-title" id="rulesTitle">Правила «Косынки»</h2>
+      <p class="modal-sub">Классические правила и подсчёт очков — коротко и по делу.</p>
+    </div>
+
+    <div class="rules-content">
+      <section class="rules-section">
+        <h3>Цель игры</h3>
+        <p>Соберите все 52 карты на четыре базы в правом верхнем углу — по одной на каждую масть, от <strong>туза (A)</strong> до <strong>короля (K)</strong>.</p>
+      </section>
+
+      <section class="rules-section">
+        <h3>Игровые столбцы</h3>
+        <p>В семи столбцах карты выкладываются <strong>по убыванию с чередованием цвета</strong>: красная на чёрную, чёрная на красную. Перетаскивать можно открытую лесенку целиком. В пустой столбец кладётся только <strong>король</strong>.</p>
+      </section>
+
+      <section class="rules-section">
+        <h3>Колода и базы</h3>
+        <p>Нажимайте на колоду слева вверху, чтобы открыть очередную карту в сброс. Подходящую карту отправляйте на базу двойным кликом или касанием либо перетаскиванием. Когда колода закончится, её можно перевернуть заново.</p>
+      </section>
+
+      <section class="rules-section">
+        <h3>Управление</h3>
+        <ul>
+          <li><strong>Перетаскивание</strong> — перенести карту или лесенку мышью либо пальцем.</li>
+          <li><strong>Двойной клик / касание</strong> — отправить карту на базу.</li>
+          <li><strong>H</strong> — подсказка, <strong>Ctrl+Z</strong> — отменить ход.</li>
+        </ul>
+      </section>
+
+      <section class="rules-section">
+        <h3>Подсчёт очков</h3>
+        <ul>
+          <li>Карта на базу: <strong>+10</strong>; открытие закрытой карты: <strong>+5</strong>.</li>
+          <li>Карта из сброса в столбец: <strong>+5</strong>.</li>
+          <li>Возврат карты с базы в столбец: <strong>−15</strong>.</li>
+          <li>Повторный переворот колоды (со второго раза): <strong>−20</strong>.</li>
+          <li>Каждые 10 секунд партии: <strong>−2</strong> (очки не опускаются ниже нуля).</li>
+          <li>За победу начисляется бонус за скорость: <strong>700 000 / время в секундах</strong>.</li>
+        </ul>
+      </section>
+
+      <section class="rules-section">
+        <h3>Рекорды</h3>
+        <p>Лучшие результаты и серия побед сохраняются только в вашем браузере и не передаются другим игрокам.</p>
+      </section>
+    </div>
+
+    <div class="modal-foot">
+      <button type="button" class="btn btn-gold" id="rulesDoneBtn">Понятно</button>
+    </div>
+  </div>
+</div>
+
 <!-- Окно личных результатов и рекордов -->
 <div class="modal-overlay" id="statsOverlay" hidden>
   <div class="modal-dialog" role="dialog" aria-modal="true" aria-labelledby="statsTitle">
@@ -1857,6 +1977,7 @@ const movesEl = document.getElementById('movesValue');
 const undoBtnEl = document.getElementById('undoBtn');
 const hintBtnEl = document.getElementById('hintBtn');
 const statsBtnEl = document.getElementById('statsBtn');
+const rulesBtnEl = document.getElementById('rulesBtn');
 const helpBtnEl = document.getElementById('helpBtn');
 const soundBtnEl = document.getElementById('soundBtn');
 const newBtnEl = document.getElementById('newBtn');
@@ -1891,6 +2012,10 @@ const guideDotEls = Array.from(document.querySelectorAll('.guide-dot'));
 const guidePrevBtnEl = document.getElementById('guidePrevBtn');
 const guideNextBtnEl = document.getElementById('guideNextBtn');
 const startPracticeBtnEl = document.getElementById('startPracticeBtn');
+
+const rulesOverlayEl = document.getElementById('rulesOverlay');
+const rulesCloseXEl = document.getElementById('rulesCloseX');
+const rulesDoneBtnEl = document.getElementById('rulesDoneBtn');
 
 const statsOverlayEl = document.getElementById('statsOverlay');
 const statsCloseXEl = document.getElementById('statsCloseX');
@@ -2308,7 +2433,7 @@ function flashFoundationSlot(fIndex) {
 }
 
 function isAnyModalOpen() {
-  return !winOverlayEl.hidden || !helpOverlayEl.hidden || !statsOverlayEl.hidden;
+  return !winOverlayEl.hidden || !helpOverlayEl.hidden || !rulesOverlayEl.hidden || !statsOverlayEl.hidden;
 }
 
 function onClockTick() {
@@ -2495,7 +2620,7 @@ function createCardElement(card) {
   const corner = '<span class="corner-rank">' + rankLabel(card.rank) + '</span>' + suitSvg(card.suit, 'corner-suit');
 
   el.innerHTML =
-    '<div class="card-inner">' +
+    '<div class="card-inner" aria-hidden="true">' +
       '<div class="card-face">' +
         '<span class="corner corner-tl">' + corner + '</span>' +
         centerMarkup(card) +
@@ -2535,8 +2660,9 @@ function measureBoard() {
     const cwByHeight = (availH - gapYGuess) / (2 * aspect + 6 * 0.155);
     cw = Math.min(148, cwByWidth, cwByHeight);
   }
-  // Минимум 38 px позволяет целиком разместить 7 столбцов даже на экранах шириной 320 px.
-  cw = Math.max(38, Math.floor(cw * 2) / 2);
+  // На узких экранах (< 400 px) держим карту не мельче 44 px — доска при необходимости прокручивается по горизонтали.
+  const minCardW = window.innerWidth < 400 ? 44 : 38;
+  cw = Math.max(minCardW, Math.floor(cw * 2) / 2);
 
   const ch = Math.round(cw * aspect * 100) / 100;
   const gapY = Math.round(clamp(cw * 0.16, 10, 24) * 100) / 100;
@@ -3229,12 +3355,41 @@ function setGuideSlide(idx) {
   guideNextBtnEl.textContent = guideIndex === guideSlideEls.length - 1 ? 'Понятно' : 'Далее';
 }
 
+/* ============================================================
+   Окно текстовых правил
+   ============================================================ */
+function openRulesModal() {
+  if (!rulesOverlayEl.hidden) return;
+  clearHint();
+  if (idleHintTimer) { clearTimeout(idleHintTimer); idleHintTimer = null; }
+  if (!helpOverlayEl.hidden) closeHelpModal(false);
+  if (!statsOverlayEl.hidden) closeStatsModal(false);
+  if (!winOverlayEl.hidden) hideWinOverlay(false);
+
+  lastFocusedBeforeModal = document.activeElement instanceof HTMLElement ? document.activeElement : rulesBtnEl;
+  rulesOverlayEl.hidden = false;
+  requestAnimationFrame(function () {
+    rulesDoneBtnEl.focus({ preventScroll: true });
+  });
+}
+
+function closeRulesModal(restoreFocus) {
+  if (rulesOverlayEl.hidden) return;
+  rulesOverlayEl.hidden = true;
+  if (restoreFocus) {
+    const target = (lastFocusedBeforeModal && document.contains(lastFocusedBeforeModal)) ? lastFocusedBeforeModal : rulesBtnEl;
+    target.focus({ preventScroll: true });
+  }
+  resetIdleHintTimer();
+}
+
 function openHelpModal() {
   if (!helpOverlayEl.hidden) return;
   markOnboarded();
   if (coachMode === 'welcome') hideCoachBar();
   clearHint();
   if (idleHintTimer) { clearTimeout(idleHintTimer); idleHintTimer = null; }
+  if (!rulesOverlayEl.hidden) closeRulesModal(false);
   if (!statsOverlayEl.hidden) closeStatsModal(false);
 
   lastFocusedBeforeModal = document.activeElement instanceof HTMLElement ? document.activeElement : helpBtnEl;
@@ -3330,6 +3485,7 @@ function openStatsModal() {
   clearHint();
   if (idleHintTimer) { clearTimeout(idleHintTimer); idleHintTimer = null; }
   if (!helpOverlayEl.hidden) closeHelpModal(false);
+  if (!rulesOverlayEl.hidden) closeRulesModal(false);
   if (!winOverlayEl.hidden) hideWinOverlay(false);
 
   lastFocusedBeforeModal = document.activeElement instanceof HTMLElement ? document.activeElement : statsBtnEl;
@@ -4218,6 +4374,11 @@ function onKeyDown(e) {
     if (e.key === 'Tab') trapDialogTab(e, helpOverlayEl);
     return;
   }
+  if (!rulesOverlayEl.hidden) {
+    if (e.key === 'Escape') { e.preventDefault(); closeRulesModal(true); return; }
+    if (e.key === 'Tab') trapDialogTab(e, rulesOverlayEl);
+    return;
+  }
   if (!statsOverlayEl.hidden) {
     if (e.key === 'Escape') { e.preventDefault(); closeStatsModal(true); return; }
     if (e.key === 'Tab') trapDialogTab(e, statsOverlayEl);
@@ -4288,6 +4449,7 @@ function init() {
   undoBtnEl.addEventListener('click', undoMove);
   hintBtnEl.addEventListener('click', function () { showHint(false); });
   statsBtnEl.addEventListener('click', openStatsModal);
+  rulesBtnEl.addEventListener('click', openRulesModal);
   helpBtnEl.addEventListener('click', openHelpModal);
   soundBtnEl.addEventListener('click', toggleSound);
   autoBtnEl.addEventListener('click', runAutoComplete);
@@ -4325,6 +4487,13 @@ function init() {
     dot.addEventListener('click', function () { setGuideSlide(Number(dot.dataset.dot)); });
   });
   startPracticeBtnEl.addEventListener('click', startInteractiveTutorial);
+
+  // Окно текстовых правил
+  rulesCloseXEl.addEventListener('click', function () { closeRulesModal(true); });
+  rulesDoneBtnEl.addEventListener('click', function () { closeRulesModal(true); });
+  rulesOverlayEl.addEventListener('click', function (e) {
+    if (e.target === rulesOverlayEl) closeRulesModal(true);
+  });
 
   // Окно личных результатов
   statsCloseXEl.addEventListener('click', function () { closeStatsModal(true); });
